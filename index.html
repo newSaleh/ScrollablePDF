@@ -812,7 +812,7 @@
         <div class="group" id="syncOnGroup" hidden>
           <button type="button" class="cell has-icon" id="syncPullBtn">
             <span class="sq" style="--c:#2f9a68;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg></span>
-            <span class="cell-t">جلب آخر صفحة<span class="cell-sub">من أي جهاز من أجهزتك</span></span>
+            <span class="cell-t">مواضع قراءتك<span class="cell-sub">آخر صفحة في كل كتاب على أجهزتك</span></span>
           </button>
           <button type="button" class="cell has-icon reading-only" id="syncPushBtn">
             <span class="sq" style="--c:#2f7fd0;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg></span>
@@ -933,7 +933,7 @@
       <div class="modal-hint" id="resumeBookName"></div>
       <div class="resume-page" id="resumePage"></div>
       <div class="modal-hint" id="resumePageOf"></div>
-      <div class="modal-hint" id="resumeHint" style="margin-top:10px;">هذا الكتاب غير محفوظ على هذا الجهاز بعد. افتح نفس ملف PDF هنا، وسينتقل القارئ إلى هذه الصفحة تلقائيًا.</div>
+      <div class="modal-hint" id="resumeHint" style="margin-top:10px;">هذا الكتاب ليس على هذا الجهاز بعد. افتح ملفه هنا — حتى لو كان باسم مختلف — وسينتقل القارئ إلى هذه الصفحة.</div>
       <div class="btnrow">
         <button class="btn" id="resumeLaterBtn" type="button">لاحقًا</button>
         <button class="btn accent" id="resumeOpenBtn" type="button">فتح الملف</button>
@@ -1024,6 +1024,22 @@
     </div>
   </div>
 
+  <div id="syncListOverlay" class="modal-overlay sheet">
+    <div class="modal-card">
+      <div class="sheet-head" id="syncListHead">
+        <div class="grabber"></div>
+        <div class="sheet-title">مواضع قراءتك</div>
+        <span></span>
+        <button type="button" class="text-btn bold" id="syncListCloseBtn">تم</button>
+      </div>
+      <div class="sheet-body">
+        <div class="group-label" style="margin-top:4px;">آخر صفحة وصلت إليها في كل كتاب، على كل أجهزتك</div>
+        <div class="group" id="syncList"></div>
+        <div class="empty-state" id="syncListEmpty" hidden>لا توجد صفحات محفوظة بعد.<br>تُرفع صفحتك تلقائيًا أثناء القراءة.</div>
+      </div>
+    </div>
+  </div>
+
   <div id="quoteDeleteOverlay" class="modal-overlay">
     <div class="modal-card alert">
       <h3>حذف الاقتباس؟</h3>
@@ -1058,7 +1074,7 @@
   // Keep this in sync with version.txt — every deploy should bump both to
   // the same value so the update-checker below only fires for people who
   // are genuinely behind, never for a freshly-loaded copy of the latest.
-  const BUILD_VERSION = "2026-12-06.4";
+  const BUILD_VERSION = "2026-12-06.5";
 
   pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
 
@@ -1190,6 +1206,11 @@
   const syncBannerText = $("syncBannerText");
   const syncBannerGoBtn = $("syncBannerGoBtn");
   const syncBannerCloseBtn = $("syncBannerCloseBtn");
+  const syncListOverlay = $("syncListOverlay");
+  const syncListHead = $("syncListHead");
+  const syncListCloseBtn = $("syncListCloseBtn");
+  const syncList = $("syncList");
+  const syncListEmpty = $("syncListEmpty");
 
   // ---------- State ----------
   let pdfDoc = null;
@@ -1203,6 +1224,7 @@
   let currentBookId = null;
   let currentBookFp = null;         // pdf.js content fingerprint — same file, same value on any device
   let currentBookSize = 0;
+  let currentBookSyncAlias = null;  // set when this file was confirmed to be another device's copy of the same book
   const pageCache = new Map();      // pageNum -> pdf.js page proxy
   const wrapperOf = new Map();      // pageNum -> wrapper element
   let baseAspect = null;            // height/width ratio of page 1, used for placeholder sizing
@@ -1557,6 +1579,7 @@
       currentBookName = (name || "book").replace(/\.pdf$/i, "");
       currentBookId = opts.id || null;
       currentBookSize = buf.byteLength;
+      currentBookSyncAlias = null;
       // pdf.js may transfer/detach the ArrayBuffer it's given, so hand it a
       // copy and keep the original `buf` intact for persisting below.
       const loadingTask = pdfjsLib.getDocument({ data: buf.slice(0) });
@@ -1577,10 +1600,15 @@
           if(!gotoPage) gotoPage = existing.lastPage;
         }
       }
+      if(currentBookId){
+        const info = await idbGet("bookinfo", currentBookId);
+        currentBookSyncAlias = (info && info.syncKey) || null;
+      }
       let resumedFromLink = false;
-      if(pendingResume && resumeMatches(pendingResume, { fp: currentBookFp, name, size: currentBookSize })){
-        gotoPage = pendingResume.page;
-        pendingResume = null;
+      const claim = claimPendingResume(currentSyncKey());
+      if(claim){
+        gotoPage = claim.page;
+        if(claim.alias) currentBookSyncAlias = claim.alias;
         resumedFromLink = true;
         resumeOverlay.classList.remove("open");
       }
@@ -1613,6 +1641,7 @@
         currentBookId = currentBookId || generateBookId();
         await saveBookData(currentBookId, name, buf.byteLength, buf, currentBookFp);
       }
+      if(claim && claim.alias) await setBookSyncKey(currentBookId, claim.alias);
       if(currentBookId){
         saveMeta(currentBookId, { lastPage: goto, numPages, readAt: Date.now() });
         saveSetting("lastOpenedBookId", currentBookId);
@@ -2667,6 +2696,7 @@
       [gotoOverlay, closeGotoModal],
       [resumeOverlay, ()=> resumeOverlay.classList.remove("open")],
       [syncOverlay, closeSyncOverlay],
+      [syncListOverlay, closeSyncList],
       [quotesListOverlay, closeQuotesList],
       [libraryOverlay, closeLibrary]
     ];
@@ -2909,13 +2939,7 @@
     showToast("تم إلغاء مؤقت النوم");
   });
 
-  // ---------- Positions saved elsewhere ----------
-  // A position from another device ({fp, size, page, total, name}) is
-  // matched to a book here by its content fingerprint — identical for the
-  // same PDF file on any device. If this device doesn't have that book yet,
-  // it shows the page and jumps there as soon as the file is opened.
-  let pendingResume = null;
-  function normalizeBookName(n){ return String(n || "").replace(/\.pdf$/i, "").trim().toLowerCase(); }
+  // ---------- Positions from your other devices ----------
   // pdf.js's fingerprint is the PDF's own embedded ID when it has one, but
   // otherwise just a hash of its first 1KB — which two different files
   // from the same producer can share. Requiring the exact byte size to
@@ -2924,11 +2948,24 @@
     if(!a.fp || !b.fp || a.fp !== b.fp) return false;
     return !a.size || !b.size || a.size === b.size;
   }
-  function resumeMatches(r, info){
-    if(r.fp && info.fp) return sameBook(r, info);
-    if(!r.name || normalizeBookName(r.name) !== normalizeBookName(info.name)) return false;
-    return !r.size || !info.size || r.size === info.size;
+  // A book's sync key: its content fingerprint + size, so a renamed copy of
+  // the same file matches automatically — or, for a *different* file of
+  // the same book (another download or scan), the other device's key it
+  // was confirmed to be the same book as.
+  function bookSyncKey(b){ return b.syncKey || (b.fp ? b.fp + "_" + b.size : null); }
+  async function setBookSyncKey(id, key){
+    if(!id) return;
+    try{
+      const info = await idbGet("bookinfo", id);
+      if(info) await idbPut("bookinfo", Object.assign({}, info, { syncKey: key }));
+    }catch(e){ console.error("setBookSyncKey failed", e); }
   }
+
+  // A position waiting for its book to be opened here: {key, page, total,
+  // name, chosenAt}. chosenAt is set when the reader taps "open the file"
+  // for it — then the next file opened is taken to be that book even if
+  // it's a different file, as long as its page count matches.
+  let pendingResume = null;
   function showResumeNotice(r){
     resumeBookName.textContent = "«" + (r.name || "كتاب") + "»";
     resumePage.textContent = "صفحة " + r.page;
@@ -2939,24 +2976,41 @@
   resumeLaterBtn.addEventListener("click", ()=> resumeOverlay.classList.remove("open"));
   resumeOpenBtn.addEventListener("click", ()=>{
     resumeOverlay.classList.remove("open");
+    if(pendingResume) pendingResume.chosenAt = Date.now();
     fileInput.click();
   });
-  // Jumps to a position if its book is open or saved here; returns false
-  // when this device doesn't have the book yet.
-  async function applyResumeLink(r){
-    if(pdfDoc && resumeMatches(r, { fp: currentBookFp, name: currentBookName, size: currentBookSize })){
-      const n = Math.max(1, Math.min(r.page, numPages));
-      scrollToPage(n);
-      updatePageIndicator(n);
-      showToast("تابعت من الصفحة " + n, 3200);
-      return true;
+  // Decides, for a book just opened, whether it's the one a pending
+  // position is for. Returns {page, alias} to apply, or null.
+  function claimPendingResume(ownKey){
+    const r = pendingResume;
+    if(!r) return null;
+    if(r.key === ownKey){ pendingResume = null; return { page: r.page, alias: null }; }
+    if(r.chosenAt && Date.now() - r.chosenAt < 10 * 60 * 1000){
+      pendingResume = null;
+      if(r.total === numPages) return { page: r.page, alias: r.key };
+      setTimeout(()=> showToast("عدد صفحات هذا الملف (" + numPages + ") يختلف عن الكتاب على جهازك الآخر (" + r.total + ")، فلم أنقلك", 5000), 600);
     }
-    const match = (await listBooks()).find(b => resumeMatches(r, b));
-    const rec = match && await loadBookData(match.id);
-    if(!rec || !rec.data) return false;
-    pendingResume = r;
-    await openFromBytes(rec.data, rec.name, { persist: false, id: match.id, gotoPage: r.page });
-    return true;
+    return null;
+  }
+  // Goes to a saved position: within the open book, by opening the book
+  // from the library, or — not on this device yet — shows the page and
+  // waits for the file.
+  async function openSyncEntry(e){
+    const pos = { key: e.key, page: e.p, total: e.t, name: e.n || "" };
+    if(pdfDoc && currentSyncKey() === e.key){
+      const n = Math.max(1, Math.min(e.p, numPages));
+      if(n !== currentPageNum){ scrollToPage(n); updatePageIndicator(n); }
+      showToast("تابعت من الصفحة " + n, 2600);
+      return;
+    }
+    const local = (await listBooks()).find(b => bookSyncKey(b) === e.key);
+    const rec = local && await loadBookData(local.id);
+    pendingResume = pos;
+    if(rec && rec.data){
+      await openFromBytes(rec.data, rec.name, { persist: false, id: local.id, gotoPage: e.p });
+    } else {
+      showResumeNotice(pos);
+    }
   }
 
   // ---------- Sync between your devices ----------
@@ -2977,9 +3031,9 @@
   })();
   let syncBaselinePage = null;   // page the book opened at (or was last uploaded) — not a change to upload
   let syncReady = false;         // the remote position for the open book has been checked
-  let syncHold = false;          // a "newer page elsewhere" offer is showing — don't overwrite it yet
+  let syncHold = false;          // an offer is showing — don't overwrite the other device's page yet
   let syncTimer = null;
-  let syncBannerEntry = null;    // {key, r} behind the banner currently showing
+  let syncBannerEntry = null;    // {type: "jump"|"same", key, r} behind the banner currently showing
   let syncLastCheck = 0;
 
   function randomDigits(n){
@@ -2992,11 +3046,18 @@
   function syncUrl(code, key, extra){
     return SYNC_DB_URL.replace(/\/+$/, "") + "/sync/" + code + (key ? "/" + key : "") + ".json" + (extra || "");
   }
-  function currentSyncKey(){ return currentBookFp ? currentBookFp + "_" + currentBookSize : null; }
+  function currentSyncKey(){
+    return currentBookSyncAlias || (currentBookFp ? currentBookFp + "_" + currentBookSize : null);
+  }
   async function syncFetchAll(code){
     const res = await fetch(syncUrl(code || syncCode), { cache: "no-store" });
     if(!res.ok) throw new Error("sync read " + res.status);
     return (await res.json()) || {};
+  }
+  function syncEntries(all){
+    return Object.entries(all || {})
+      .map(([key, v]) => Object.assign({ key }, v))
+      .sort((a, b) => (b.at || 0) - (a.at || 0));
   }
   // POST + method override instead of a real PUT: a "simple" cross-origin
   // request needs no CORS preflight, so it can still go out (keepalive)
@@ -3023,9 +3084,20 @@
     clearTimeout(syncTimer);
     try{ await syncUpload(keepalive); }catch(e){ console.warn("sync upload failed", e); }
   }
+  // The other device's most recent book with the same page count that
+  // isn't already one of the books here — likely this same book as a
+  // different file (another download, another name). Never re-suggests a
+  // pairing the reader already said no to.
+  async function sameBookCandidate(all, ownKey){
+    const known = new Set((await listBooks()).map(bookSyncKey).filter(Boolean));
+    const rejected = loadSetting("syncNotSame", {})[ownKey] || [];
+    return syncEntries(all).find(e => e.d !== deviceId && e.t === numPages && !known.has(e.key) && !rejected.includes(e.key)) || null;
+  }
   // Called once a book is open: if another device has reached a different
-  // page in it since, offer to jump there (Kindle-style), without auto-
-  // uploading this device's older page over it in the meantime.
+  // page in it since, offer to jump there (Kindle-style); if it has no
+  // position for this book but does for one with the same page count,
+  // ask whether it's the same book. Neither offer gets overwritten by
+  // this device's own auto-upload while it's showing.
   async function syncCheckRemote(){
     syncReady = false;
     hideSyncBanner();
@@ -3033,19 +3105,29 @@
     if(!syncOn() || !doc || !key){ syncReady = true; return; }
     syncLastCheck = Date.now();
     try{
-      const r = (await syncFetchAll())[key];
+      const all = await syncFetchAll();
       if(doc !== pdfDoc) return;
-      const dismissed = loadSetting("syncDismissed", {});
-      if(r && r.d !== deviceId && r.p !== currentPageNum && dismissed[key] !== r.at){
-        showSyncBanner(key, r);
+      const r = all[key];
+      if(r){
+        const dismissed = loadSetting("syncDismissed", {});
+        if(r.d !== deviceId && r.p !== currentPageNum && dismissed[key] !== r.at) showSyncBanner({ type: "jump", key, r });
+      } else {
+        const cand = await sameBookCandidate(all, key);
+        if(cand && doc === pdfDoc) showSyncBanner({ type: "same", key: cand.key, r: cand });
       }
     }catch(e){ console.warn("sync check failed", e); }
     finally{ if(doc === pdfDoc) syncReady = true; }
   }
-  function showSyncBanner(key, r){
-    syncBannerEntry = { key, r };
+  function showSyncBanner(entry){
+    syncBannerEntry = entry;
     syncHold = true;
-    syncBannerText.textContent = "وصلت على جهازك الآخر إلى الصفحة " + r.p;
+    if(entry.type === "same"){
+      syncBannerText.textContent = "هل هذا نفس كتاب «" + (entry.r.n || "كتاب") + "» على جهازك الآخر؟ وصلت فيه إلى الصفحة " + entry.r.p;
+      syncBannerGoBtn.textContent = "نعم، نفسه";
+    } else {
+      syncBannerText.textContent = "وصلت على جهازك الآخر إلى الصفحة " + entry.r.p;
+      syncBannerGoBtn.textContent = "انتقال";
+    }
     syncBanner.hidden = false;
   }
   function hideSyncBanner(){
@@ -3057,18 +3139,28 @@
     const entry = syncBannerEntry;
     hideSyncBanner();
     if(!entry || !pdfDoc) return;
+    if(entry.type === "same"){
+      currentBookSyncAlias = entry.key;
+      setBookSyncKey(currentBookId, entry.key);
+    }
     const n = Math.max(1, Math.min(entry.r.p, numPages));
-    scrollToPage(n);
-    updatePageIndicator(n);
-    showToast("تابعت من الصفحة " + n, 2600);
+    if(n !== currentPageNum){ scrollToPage(n); updatePageIndicator(n); }
+    showToast((entry.type === "same" ? "رُبط الكتابان ✓ — " : "") + "تابعت من الصفحة " + n, 3000);
   });
   syncBannerCloseBtn.addEventListener("click", ()=>{
     const entry = syncBannerEntry;
     hideSyncBanner();
     if(!entry) return;
-    const dismissed = loadSetting("syncDismissed", {});
-    dismissed[entry.key] = entry.r.at;
-    saveSetting("syncDismissed", dismissed);
+    if(entry.type === "same"){
+      const own = currentSyncKey();
+      const notSame = loadSetting("syncNotSame", {});
+      notSame[own] = (notSame[own] || []).concat(entry.key);
+      saveSetting("syncNotSame", notSame);
+    } else {
+      const dismissed = loadSetting("syncDismissed", {});
+      dismissed[entry.key] = entry.r.at;
+      saveSetting("syncDismissed", dismissed);
+    }
     noteSyncPageChange();
   });
   document.addEventListener("visibilitychange", ()=>{
@@ -3078,35 +3170,74 @@
   });
   window.addEventListener("pagehide", ()=> autoSyncUpload(true));
 
-  // "Fetch my last page": the most recently saved position across all
-  // books — the current book jumps, a saved book opens, an unknown one
-  // shows its page and waits for the file.
+  // "Your reading positions": every synced book with where you stopped,
+  // most recent first — tap one to continue there.
+  function relativeTime(at){
+    const s = Math.max(0, (Date.now() - at) / 1000);
+    if(s < 60) return "الآن";
+    if(s < 3600) return "قبل " + Math.round(s / 60) + " د";
+    if(s < 86400) return "قبل " + Math.round(s / 3600) + " س";
+    if(s < 172800) return "أمس";
+    return new Date(at).toLocaleDateString("ar-u-nu-latn", { day: "numeric", month: "long" });
+  }
   async function syncPull(){
     if(!syncOn()) return;
     settingsPanel.classList.remove("open");
     let all;
     try{ all = await syncFetchAll(); }
     catch(e){ showToast("تعذر الاتصال — تأكد من الإنترنت"); return; }
-    const latest = Object.entries(all)
-      .map(([key, v]) => Object.assign({ key }, v))
-      .sort((a, b) => (b.at || 0) - (a.at || 0))[0];
-    if(!latest){ showToast("لا توجد صفحة محفوظة بعد — ستُرفع تلقائيًا أثناء القراءة"); return; }
-    if(pdfDoc && latest.key === currentSyncKey() && latest.p === currentPageNum){
-      showToast("أنت على آخر صفحة بالفعل: " + latest.p);
-      return;
-    }
-    hideSyncBanner();
-    const sep = latest.key.lastIndexOf("_");
-    const r = {
-      fp: latest.key.slice(0, sep),
-      size: parseInt(latest.key.slice(sep + 1), 10) || null,
-      page: latest.p, total: latest.t, name: latest.n || ""
-    };
-    if(!(await applyResumeLink(r))){
-      pendingResume = r;
-      showResumeNotice(r);
-    }
+    const entries = syncEntries(all);
+    const books = await listBooks();
+    syncList.innerHTML = "";
+    syncList.hidden = entries.length === 0;
+    syncListEmpty.hidden = entries.length > 0;
+    entries.forEach(e => syncList.appendChild(renderSyncEntry(e, books.find(b => bookSyncKey(b) === e.key))));
+    syncListOverlay.classList.add("open");
   }
+  function renderSyncEntry(e, local){
+    const item = document.createElement("div");
+    item.className = "cell book-item" + (pdfDoc && e.key === currentSyncKey() ? " current" : "");
+    const openEl = document.createElement("button");
+    openEl.type = "button";
+    openEl.className = "book-open";
+    const cover = document.createElement("span");
+    cover.className = "book-cover";
+    if(local && local.thumb){
+      const img = document.createElement("img");
+      img.src = local.thumb; img.alt = "";
+      cover.appendChild(img);
+    } else {
+      cover.innerHTML = BOOK_ICON;
+    }
+    const info = document.createElement("span");
+    info.className = "book-info";
+    const nameEl = document.createElement("div");
+    nameEl.className = "book-name";
+    nameEl.textContent = local ? (local.name || "").replace(/\.pdf$/i, "") : (e.n || "كتاب");
+    const metaEl = document.createElement("div");
+    metaEl.className = "book-meta";
+    metaEl.textContent = "صفحة " + e.p + " من " + e.t + " · " + relativeTime(e.at) +
+      (e.d === deviceId ? " · هذا الجهاز" : " · جهاز آخر") + (local ? "" : " · ليس على هذا الجهاز");
+    const bar = document.createElement("div");
+    bar.className = "book-bar";
+    const fill = document.createElement("span");
+    fill.style.width = Math.round(e.p / e.t * 100) + "%";
+    bar.appendChild(fill);
+    info.append(nameEl, metaEl, bar);
+    openEl.append(cover, info);
+    openEl.addEventListener("click", async ()=>{
+      closeSyncList();
+      hideSyncBanner();
+      await openSyncEntry(e);
+    });
+    item.appendChild(openEl);
+    return item;
+  }
+  function closeSyncList(){ syncListOverlay.classList.remove("open"); }
+  syncListCloseBtn.addEventListener("click", closeSyncList);
+  syncListOverlay.addEventListener("click", (e)=>{ if(e.target === syncListOverlay) closeSyncList(); });
+  enableSheetDrag(syncListOverlay.querySelector(".modal-card"), syncListHead, closeSyncList);
+
   async function syncPushNow(){
     settingsPanel.classList.remove("open");
     hideSyncBanner();
@@ -3114,6 +3245,17 @@
       await syncUpload(false);
       showToast("تم رفع الصفحة " + currentPageNum);
     }catch(e){ showToast("تعذر الرفع — تأكد من الإنترنت"); }
+  }
+  // Right after linking a device: jump straight to the open book's page
+  // from the other device; otherwise check whether it's the same book under
+  // a different file, or (nothing open) list what's there.
+  async function afterLink(){
+    let all;
+    try{ all = await syncFetchAll(); }catch(e){ return; }
+    const key = currentSyncKey();
+    if(pdfDoc && key && all[key]) return openSyncEntry(Object.assign({ key }, all[key]));
+    if(pdfDoc) return syncCheckRemote();
+    if(syncEntries(all).length) return syncPull();
   }
 
   // Settings rows + the pairing dialog.
@@ -3168,7 +3310,7 @@
       renderSyncUI();
       closeSyncOverlay();
       showToast("تم ربط هذا الجهاز ✓");
-      await syncPull();
+      await afterLink();
     }catch(e){
       showToast("تعذر الاتصال — تأكد من الإنترنت ثم حاول مجددًا");
     }finally{
