@@ -17,20 +17,26 @@
 <meta name="apple-mobile-web-app-title" content="القارئ المريح">
 <style>
   :root{
-    --bg:#f6f3ec;
-    --panel:#ffffff;
-    --toolbar:#fffdf9;
-    --soft:#f1ece2;
-    --border:#e6dfd1;
-    --text:#2a2620;
-    --muted:#8c8473;
+    --bg:#f6f3ec;            /* app background (also grouped-list background) */
+    --panel:#ffffff;         /* cells, cards, sheets */
+    --toolbar:#fbf9f4;
+    --fill:rgba(120,95,60,.10);
+    --fill-strong:rgba(120,95,60,.18);
+    --separator:rgba(80,60,35,.16);
+    --border:rgba(80,60,35,.14);
+    --text:#1f1b16;
+    --muted:rgba(60,48,32,.58);
     --accent:#a9673f;
     --accent-soft:rgba(169,103,63,.12);
     --accent-contrast:#ffffff;
-    --danger:#b4432f;
-    --shadow-sm:0 1px 3px rgba(40,30,15,.08);
-    --shadow:0 10px 32px rgba(40,30,15,.14);
-    --radius:16px;
+    --danger:#d23f2b;
+    --dim:rgba(20,14,8,.36);
+    --shadow-sm:0 1px 2px rgba(40,30,15,.06), 0 1px 1px rgba(40,30,15,.04);
+    --shadow:0 12px 40px rgba(40,30,15,.16), 0 2px 8px rgba(40,30,15,.06);
+    /* iOS motion: the sheet curve (fast start, long soft settle) and a
+       plain ease-out for small things. */
+    --spring:cubic-bezier(.32,.72,0,1);
+    --ease-out:cubic-bezier(.2,.8,.2,1);
     --safe-t: env(safe-area-inset-top, 0px);
     --safe-b: env(safe-area-inset-bottom, 0px);
     --safe-l: env(safe-area-inset-left, 0px);
@@ -42,18 +48,21 @@
      ever flashes up in a dark room. */
   html.night-mode{
     --bg:#14100c;
-    --panel:#1e1712;
-    --toolbar:#1e1712;
-    --soft:#2a2019;
-    --border:#3a2f24;
+    --panel:#211a14;
+    --toolbar:#1a140f;
+    --fill:rgba(220,196,155,.09);
+    --fill-strong:rgba(220,196,155,.16);
+    --separator:rgba(220,196,155,.12);
+    --border:rgba(220,196,155,.12);
     --text:#dcc49b;
-    --muted:#9b8665;
+    --muted:rgba(220,196,155,.55);
     --accent:#c98a5c;
     --accent-soft:rgba(201,138,92,.16);
     --accent-contrast:#1b130d;
-    --danger:#d97a62;
-    --shadow-sm:0 1px 3px rgba(0,0,0,.4);
-    --shadow:0 12px 36px rgba(0,0,0,.55);
+    --danger:#e0806a;
+    --dim:rgba(0,0,0,.5);
+    --shadow-sm:0 1px 2px rgba(0,0,0,.3);
+    --shadow:0 14px 44px rgba(0,0,0,.6);
   }
   *{box-sizing:border-box;}
   /* Any element's own `display` rule (flex, inline-flex, …) is author CSS
@@ -66,10 +75,16 @@
   html,body{
     margin:0; padding:0; height:100%;
     background:var(--bg); color:var(--text);
-    font-family:-apple-system,BlinkMacSystemFont,"SF Arabic","Segoe UI","Noto Sans Arabic","Geeza Pro",Tahoma,system-ui,sans-serif;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Arabic","SF Pro Text","Segoe UI","Noto Sans Arabic","Geeza Pro",Tahoma,system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
     -webkit-text-size-adjust:100%;
     -webkit-tap-highlight-color:transparent;
     overscroll-behavior:none;
+  }
+  body, #toolbar, #viewer, .modal-card, #settingsPanel, .cell, .group{
+    transition-property:background-color, color, border-color;
+    transition-duration:.35s;
+    transition-timing-function:ease;
   }
   button{ font-family:inherit; }
   ::selection{ background:rgba(169,103,63,.35); }
@@ -83,18 +98,19 @@
   /* ---------- Toolbar ---------- */
   #toolbar{
     flex:0 0 auto;
-    display:flex; align-items:center; gap:4px;
-    padding:8px 10px;
-    padding-top:calc(8px + var(--safe-t));
+    display:flex; align-items:center; gap:2px;
+    min-height:52px;
+    padding:6px 8px;
+    padding-top:calc(6px + var(--safe-t));
     /* Physical left/right (not logical inline-start/end): this page is
        RTL, where "inline-start" is the physical right — using the logical
        properties here previously applied safe-area-inset-left to the
        wrong side, leaving content uncovered by the iPhone's Dynamic
        Island / notch in landscape. */
-    padding-left:calc(10px + var(--safe-l));
-    padding-right:calc(10px + var(--safe-r));
+    padding-left:calc(8px + var(--safe-l));
+    padding-right:calc(8px + var(--safe-r));
     background:var(--toolbar);
-    border-bottom:1px solid var(--border);
+    border-bottom:.5px solid var(--separator);
     position:relative; z-index:20;
   }
   body.fullscreen-mode #toolbar{
@@ -110,7 +126,7 @@
        been reported to render fine UI detail (small icons/text) visibly
        soft even at rest, not just mid-animation — only worth the cost
        while fullscreen mode can actually hide/show this element. */
-    transition: transform .28s ease, opacity .28s ease;
+    transition: transform .32s var(--spring), opacity .25s ease;
   }
   body.fullscreen-mode #toolbar.hidden{
     transform: translateY(-115%);
@@ -136,20 +152,22 @@
 
   /* Thin reading-progress line along the toolbar's bottom edge. */
   #readProgress{
-    position:absolute; left:0; right:0; bottom:-1px; height:2px; pointer-events:none;
+    position:absolute; left:0; right:0; bottom:-.5px; height:2px; pointer-events:none;
   }
   #readProgressFill{
     position:absolute; top:0; bottom:0; right:0; width:0;
     background:var(--accent); border-radius:2px 0 0 2px;
+    transition:width .3s var(--ease-out);
   }
 
+  /* Toolbar buttons: tinted icons, no chrome — dim on press, like iOS bar buttons. */
   .tbtn{
     appearance:none; border:none; background:transparent;
-    color:var(--text); border-radius:12px; padding:0;
-    width:40px; height:40px; flex:0 0 auto;
+    color:var(--accent); border-radius:12px; padding:0;
+    width:42px; height:40px; flex:0 0 auto;
     font-size:15px; line-height:1; cursor:pointer;
-    display:inline-flex; align-items:center; justify-content:center; gap:6px;
-    touch-action:manipulation; user-select:none;
+    display:inline-flex; align-items:center; justify-content:center;
+    touch-action:manipulation; user-select:none; -webkit-user-select:none;
   }
   /* Toolbar icons are inline SVG, not emoji — Apple Color Emoji in
      particular renders visibly soft/smudgy at small sizes (the gear and
@@ -157,20 +175,26 @@
      at any size or pixel density. svg{display:block} just avoids the
      few stray px of baseline whitespace inline SVGs get by default. */
   .tbtn svg{ display:block; flex:0 0 auto; }
-  .tbtn:active{ background:var(--soft); }
-  @media (hover:hover){ .tbtn:hover{ background:var(--soft); } }
-  .tbtn.active{ background:var(--accent); color:var(--accent-contrast); }
+  .tbtn:active{ opacity:.35; }
+  @media (hover:hover){ .tbtn:hover{ background:var(--fill); } }
+  #playBtn.active{ color:var(--accent-contrast); }
+  #playBtn.active::before{
+    content:""; position:absolute; width:34px; height:34px; border-radius:50%; background:var(--accent);
+  }
+  #playBtn{ position:relative; }
+  #playBtn svg{ position:relative; }
+  #fsBtn.active{ background:var(--accent-soft); }
 
   #pageIndicator{
     appearance:none; border:none; background:transparent; color:var(--text);
     display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px;
-    min-width:84px; height:40px; padding:0 8px; border-radius:12px;
+    min-width:86px; height:40px; padding:0 8px; border-radius:12px;
     cursor:pointer; touch-action:manipulation; font-variant-numeric:tabular-nums;
   }
-  #pageIndicator:active{ background:var(--soft); }
-  @media (hover:hover){ #pageIndicator:hover{ background:var(--soft); } }
-  .pi-main{ font-size:14px; font-weight:600; white-space:nowrap; direction:ltr; }
-  .pi-sub{ font-size:10.5px; color:var(--muted); white-space:nowrap; }
+  #pageIndicator:active{ opacity:.45; }
+  @media (hover:hover){ #pageIndicator:hover{ background:var(--fill); } }
+  .pi-main{ font-size:15px; font-weight:600; white-space:nowrap; direction:ltr; letter-spacing:-.2px; }
+  .pi-sub{ font-size:11px; color:var(--muted); white-space:nowrap; }
   .spacer{ flex:1 1 auto; min-width:4px; }
   @media (max-width:360px){
     #toolbar{ gap:0; padding-left:calc(4px + var(--safe-l)); padding-right:calc(4px + var(--safe-r)); }
@@ -180,84 +204,179 @@
     .spacer{ min-width:0; }
   }
   #bookTitle{
-    display:none; font-size:14px; font-weight:600; color:var(--muted);
+    display:none; font-size:15px; font-weight:600;
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:40vw;
   }
   @media(min-width:720px){ #bookTitle{ display:block; } }
 
-  /* ---------- Settings panel ---------- */
-  #settingsPanel{
-    position:absolute; top:calc(100% + 8px);
-    left:calc(8px + var(--safe-l)); right:calc(8px + var(--safe-r));
-    background:var(--panel); border:1px solid var(--border); border-radius:20px;
-    box-shadow:var(--shadow); padding:16px;
-    display:none; max-height:calc(100dvh - 90px - var(--safe-t)); overflow-y:auto;
-    z-index:30;
+  /* ---------- Grouped lists (iOS "inset grouped" style) ---------- */
+  .group-label{
+    font-size:13px; color:var(--muted); margin:18px 16px 7px;
   }
-  @media(min-width:560px){ #settingsPanel{ right:auto; width:360px; } }
-  #settingsPanel.open{ display:block; animation:pop .16s ease-out; }
-  @keyframes pop{ from{ opacity:0; transform:translateY(-6px) scale(.98); } to{ opacity:1; transform:none; } }
-  .sp-group{ margin-bottom:18px; }
-  .sp-head{ display:flex; align-items:baseline; justify-content:space-between; margin-bottom:6px; }
-  .sp-label{ font-size:13px; font-weight:600; }
-  .sp-val{ font-size:12.5px; color:var(--muted); font-variant-numeric:tabular-nums; }
-  .row{ display:flex; align-items:center; gap:10px; }
-  input[type=range]{ flex:1 1 auto; width:100%; accent-color:var(--accent); height:32px; margin:0; }
-  .stepbtn{
-    appearance:none; border:1px solid var(--border); background:var(--soft);
-    color:var(--text); border-radius:50%; font-size:18px; line-height:1;
-    width:34px; height:34px; flex:0 0 auto; cursor:pointer; touch-action:manipulation;
-    display:inline-flex; align-items:center; justify-content:center; user-select:none;
+  .group{
+    background:var(--panel); border-radius:12px; overflow:hidden; margin-bottom:10px;
   }
-  .stepbtn:active{ background:var(--accent); color:var(--accent-contrast); border-color:var(--accent); }
+  .cell{
+    position:relative; display:flex; align-items:center; gap:12px;
+    min-height:48px; padding:10px 16px; width:100%;
+    background:var(--panel); color:var(--text); text-align:start;
+    border:none; font-size:16px;
+  }
+  .cell.col{ flex-direction:column; align-items:stretch; gap:8px; }
+  /* Hairline separator inset past the icon, like iOS table rows. */
+  .cell + .cell::before{
+    content:""; position:absolute; top:0; left:0; right:16px; height:.5px; background:var(--separator);
+  }
+  .cell.has-icon + .cell::before, .cell + .cell.has-icon::before{ right:58px; }
+  button.cell{ appearance:none; cursor:pointer; touch-action:manipulation; font-family:inherit; }
+  button.cell:active{ background:var(--fill); }
+  .cell-row{ display:flex; align-items:center; gap:12px; }
+  .cell-t{ flex:1 1 auto; min-width:0; }
+  .cell-sub{ display:block; font-size:13px; color:var(--muted); margin-top:2px; line-height:1.45; }
+  .cell-v{ font-size:15px; color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .chev{ color:var(--muted); opacity:.6; flex:0 0 auto; }
+  /* Rounded-square glyph tiles beside settings rows, as in iOS Settings. */
+  .sq{
+    width:30px; height:30px; border-radius:8px; flex:0 0 auto;
+    display:flex; align-items:center; justify-content:center;
+    background:var(--c, var(--accent)); color:#fff;
+  }
+  html.night-mode .sq{ filter:saturate(.65) brightness(.85); }
 
-  .sp-card{
-    background:var(--soft); border-radius:16px; padding:4px 14px; margin-bottom:14px;
+  /* iOS-style slider: thin track that fills with the tint, white knob. */
+  input[type=range]{
+    -webkit-appearance:none; appearance:none; background:transparent;
+    flex:1 1 auto; width:100%; height:30px; margin:0; --p:50%; cursor:pointer;
   }
-  .sp-line{
-    display:flex; align-items:center; gap:12px; min-height:52px;
+  input[type=range]:focus{ outline:none; }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:4px; border-radius:4px;
+    background:linear-gradient(to left, var(--accent) var(--p), var(--fill-strong) var(--p));
   }
-  .sp-line + .sp-line{ border-top:1px solid var(--border); }
-  .sp-line .ic{ color:var(--accent); flex:0 0 auto; display:flex; }
-  .sp-line .grow{ flex:1 1 auto; min-width:0; }
-  .sp-line .t{ font-size:14.5px; }
-  .sp-line .s{ font-size:12px; color:var(--muted); margin-top:2px; line-height:1.5; }
-  .sp-sleep{ display:block; padding:12px 0; }
-  .sp-sleep .sp-line{ min-height:0; }
-  .chips{ display:flex; gap:8px; margin-top:10px; }
-  .chip{
-    flex:1 1 0; appearance:none; border:1px solid var(--border); background:var(--panel);
-    color:var(--text); border-radius:999px; padding:8px 0; font-size:13px; cursor:pointer;
-    touch-action:manipulation; font-variant-numeric:tabular-nums;
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; width:27px; height:27px; border-radius:50%; margin-top:-11.5px;
+    background:#fff; border:none;
+    box-shadow:0 0 0 .5px rgba(0,0,0,.06), 0 3px 8px rgba(0,0,0,.18), 0 1px 1px rgba(0,0,0,.12);
   }
-  .chip.on{ background:var(--accent); color:var(--accent-contrast); border-color:var(--accent); }
-  #countdownBadge{
-    display:none; align-items:center; justify-content:space-between; gap:10px;
-    margin-top:10px; font-size:13px; color:var(--accent); font-variant-numeric:tabular-nums;
+  input[type=range]::-moz-range-track{ height:4px; border-radius:4px; background:var(--fill-strong); }
+  input[type=range]::-moz-range-progress{ height:4px; border-radius:4px; background:var(--accent); }
+  input[type=range]::-moz-range-thumb{
+    width:27px; height:27px; border-radius:50%; background:#fff; border:none;
+    box-shadow:0 0 0 .5px rgba(0,0,0,.06), 0 3px 8px rgba(0,0,0,.18);
   }
-  #countdownBadge.show{ display:flex; }
-  #countdownBadge button{
+  .row{ display:flex; align-items:center; gap:12px; }
+  .stepbtn{
     appearance:none; border:none; background:transparent; color:var(--muted);
-    font-size:13px; cursor:pointer; padding:4px 6px; text-decoration:underline;
+    font-size:22px; line-height:1; width:28px; height:30px; flex:0 0 auto; cursor:pointer;
+    touch-action:manipulation; display:inline-flex; align-items:center; justify-content:center;
+    user-select:none; -webkit-user-select:none;
   }
+  .stepbtn:active{ color:var(--accent); }
+
+  /* iOS switch */
   .switch{
-    position:relative; width:46px; height:28px; border-radius:20px; background:var(--border);
-    cursor:pointer; flex:0 0 auto; transition:background .2s; border:none; padding:0;
+    position:relative; width:51px; height:31px; border-radius:16px; background:var(--fill-strong);
+    cursor:pointer; flex:0 0 auto; border:none; padding:0;
+    transition:background-color .25s ease;
   }
   .switch.on{ background:var(--accent); }
   .switch::after{
-    content:""; position:absolute; top:3px; inset-inline-start:3px; width:22px; height:22px;
-    background:#fff; border-radius:50%; transition:inset-inline-start .2s; box-shadow:0 1px 3px rgba(0,0,0,.3);
+    content:""; position:absolute; top:2px; right:2px; width:27px; height:27px;
+    background:#fff; border-radius:50%;
+    box-shadow:0 3px 8px rgba(0,0,0,.15), 0 1px 1px rgba(0,0,0,.16);
+    transition:transform .3s var(--spring);
   }
-  .switch.on::after{ inset-inline-start:21px; }
+  .switch.on::after{ transform:translateX(-20px); }
+  /* Knobs stay off pure white at night, like everything else. */
+  html.night-mode .switch::after{ background:#d8c29b; }
+  html.night-mode input[type=range]::-webkit-slider-thumb{ background:#d8c29b; }
+  html.night-mode input[type=range]::-moz-range-thumb{ background:#d8c29b; }
 
-  .sp-item{
-    appearance:none; width:100%; border:none; background:transparent; color:var(--text);
-    display:flex; align-items:center; gap:12px; text-align:start; padding:0; cursor:pointer;
-    touch-action:manipulation;
+  /* iOS segmented control, with a sliding selection thumb. */
+  .seg{
+    position:relative; display:flex; padding:2px; border-radius:9px; background:var(--fill);
   }
-  .sp-item .chev{ color:var(--muted); flex:0 0 auto; }
-  #buildInfo{ font-size:11px; color:var(--muted); text-align:center; margin-top:4px; }
+  .seg-thumb{
+    position:absolute; top:2px; bottom:2px; right:2px; width:calc((100% - 4px) / 4);
+    border-radius:7px; background:var(--panel);
+    box-shadow:0 3px 8px rgba(0,0,0,.12), 0 3px 1px rgba(0,0,0,.04);
+    transform:translateX(calc(var(--i, 0) * -100%));
+    opacity:0; transition:transform .35s var(--spring), opacity .2s ease;
+  }
+  html.night-mode .seg-thumb{ background:#3a2e24; }
+  .seg.has-sel .seg-thumb{ opacity:1; }
+  .chip{
+    position:relative; flex:1 1 0; appearance:none; border:none; background:transparent;
+    color:var(--text); padding:7px 0; font-size:13.5px; font-weight:500; cursor:pointer;
+    touch-action:manipulation; font-variant-numeric:tabular-nums; border-radius:7px;
+  }
+  .chip.on{ font-weight:600; }
+  #countdownBadge{
+    display:none; align-items:center; justify-content:space-between; gap:10px;
+    font-size:14px; color:var(--muted); font-variant-numeric:tabular-nums;
+  }
+  #countdownBadge.show{ display:flex; }
+  #countdownBadge b{ color:var(--accent); font-weight:600; }
+  .text-btn{
+    appearance:none; border:none; background:transparent; color:var(--accent);
+    font-size:15px; cursor:pointer; padding:6px 4px; touch-action:manipulation;
+  }
+  .text-btn:active{ opacity:.4; }
+  .text-btn.bold{ font-weight:600; }
+  #buildInfo{ font-size:12px; color:var(--muted); text-align:center; margin:14px 0 4px; }
+
+  /* ---------- Sheets (slide up from the bottom on phones) ---------- */
+  .sheet-head{
+    position:relative; flex:0 0 auto; padding:6px 8px 8px;
+    display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:52px;
+    touch-action:none; /* drag-to-dismiss */
+  }
+  .grabber{
+    position:absolute; top:6px; left:50%; width:36px; height:5px; margin-left:-18px;
+    border-radius:3px; background:var(--fill-strong);
+  }
+  .sheet-title{
+    position:absolute; left:64px; right:64px; text-align:center;
+    font-size:17px; font-weight:600; pointer-events:none;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; top:20px;
+  }
+  .sheet-head .text-btn{ position:relative; z-index:1; margin-top:8px; min-width:52px; }
+  .sheet-body{ flex:1 1 auto; overflow-y:auto; overscroll-behavior:contain; padding:0 16px; -webkit-overflow-scrolling:touch; }
+
+  /* Settings: a bottom sheet on phones (page stays visible above it, so
+     size/speed changes can be watched live), a popover on wide screens. */
+  #settingsPanel{
+    position:fixed; z-index:30; left:0; right:0; bottom:0;
+    max-height:min(78dvh, 640px);
+    display:flex; flex-direction:column;
+    background:var(--bg); border-radius:16px 16px 0 0;
+    box-shadow:0 -8px 40px rgba(0,0,0,.18);
+    padding-bottom:calc(10px + var(--safe-b));
+    padding-left:var(--safe-l); padding-right:var(--safe-r);
+    transform:translate3d(0,100%,0); visibility:hidden;
+    transition:transform .45s var(--spring), visibility 0s linear .45s;
+  }
+  #settingsPanel.open{
+    transform:none; visibility:visible;
+    transition:transform .45s var(--spring), visibility 0s;
+  }
+  #settingsBackdrop{
+    position:fixed; inset:0; z-index:28; background:rgba(0,0,0,.14);
+    opacity:0; visibility:hidden; transition:opacity .35s ease, visibility 0s linear .35s;
+  }
+  #settingsPanel.open ~ #settingsBackdrop{ opacity:1; visibility:visible; transition:opacity .35s ease; }
+  @media (min-width:700px){
+    #settingsPanel{
+      left:calc(12px + var(--safe-l)); right:auto; bottom:auto; top:calc(60px + var(--safe-t));
+      width:380px; max-height:calc(100dvh - 80px - var(--safe-t)); border-radius:16px;
+      box-shadow:var(--shadow); padding:0 0 6px;
+      transform:scale(.94); opacity:0; transform-origin:top left;
+      transition:transform .3s var(--spring), opacity .2s ease, visibility 0s linear .3s;
+    }
+    #settingsPanel.open{ transform:none; opacity:1; transition:transform .3s var(--spring), opacity .2s ease, visibility 0s; }
+    #settingsPanel .grabber{ display:none; }
+    #settingsBackdrop{ background:transparent; }
+  }
 
   /* ---------- Landing ---------- */
   #dropzone{
@@ -269,75 +388,88 @@
   }
   #dropzone.hide{ display:none; }
   .dz-box{
-    width:100%; max-width:440px; padding:36px 24px 28px; border-radius:28px;
-    border:2px dashed transparent; transition:border-color .2s, background .2s;
+    width:100%; max-width:440px; padding:36px 8px 28px; border-radius:28px;
+    border:2px dashed transparent; transition:border-color .2s, background-color .2s;
+    animation:rise .7s var(--spring) both;
   }
+  @keyframes rise{ from{ opacity:0; transform:translateY(18px); } to{ opacity:1; transform:none; } }
   .dz-box.dragover{ border-color:var(--accent); background:var(--accent-soft); }
   .dz-logo{
-    width:76px; height:76px; margin:0 auto 18px; border-radius:24px;
-    background:var(--accent); color:var(--accent-contrast);
-    display:flex; align-items:center; justify-content:center; box-shadow:var(--shadow);
+    width:84px; height:84px; margin:0 auto 20px; border-radius:22px;
+    background:linear-gradient(160deg, #c58451 0%, #9b5a34 100%); color:#fff;
+    display:flex; align-items:center; justify-content:center;
+    box-shadow:0 12px 28px rgba(155,90,52,.35), inset 0 1px 0 rgba(255,255,255,.25);
   }
-  .dz-box h1{ margin:0 0 8px; font-size:26px; letter-spacing:-.2px; }
-  .dz-box p{ margin:0 auto 26px; color:var(--muted); font-size:15px; line-height:1.7; max-width:320px; }
+  .dz-box h1{ margin:0 0 8px; font-size:30px; font-weight:700; letter-spacing:-.4px; }
+  .dz-box p{ margin:0 auto 28px; color:var(--muted); font-size:16px; line-height:1.65; max-width:320px; }
   .btn-primary{
     appearance:none; border:none; background:var(--accent); color:var(--accent-contrast);
-    border-radius:16px; padding:15px 28px; font-size:16px; font-weight:600; cursor:pointer;
-    touch-action:manipulation; display:inline-flex; align-items:center; gap:10px; box-shadow:var(--shadow-sm);
+    border-radius:14px; padding:15px 30px; font-size:17px; font-weight:600; cursor:pointer;
+    touch-action:manipulation; display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    min-width:240px; transition:transform .2s var(--ease-out), filter .2s;
   }
-  .btn-primary:active{ filter:brightness(.92); }
-  .dz-drop-hint{ display:none; font-size:12.5px; color:var(--muted); margin-top:14px; }
+  .btn-primary:active{ transform:scale(.97); filter:brightness(.92); }
+  .dz-drop-hint{ display:none; font-size:13px; color:var(--muted); margin-top:14px; }
   @media (hover:hover) and (pointer:fine){ .dz-drop-hint{ display:block; } }
-  #recentSection{ margin-top:34px; text-align:start; }
-  .section-title{ font-size:13px; font-weight:600; color:var(--muted); margin:0 4px 10px; }
+  #recentSection{ margin-top:36px; text-align:start; }
+  #recentSection .group-label{ margin-top:0; }
 
-  /* ---------- Book list (library + landing) ---------- */
-  .book-list{ display:flex; flex-direction:column; gap:8px; }
-  .book-item{
-    display:flex; align-items:center; gap:12px;
-    background:var(--panel); border:1px solid var(--border); border-radius:16px; padding:12px;
-  }
-  .book-item.current{ border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
+  /* ---------- Book rows (library + landing) ---------- */
+  .book-item{ padding:10px 12px 10px 6px; gap:12px; }
   .book-open{
-    flex:1 1 auto; min-width:0; display:flex; align-items:center; gap:12px; text-align:start;
+    flex:1 1 auto; min-width:0; display:flex; align-items:center; gap:14px; text-align:start;
     background:none; border:none; padding:0; cursor:pointer; color:inherit; touch-action:manipulation;
+    font-family:inherit;
   }
+  .book-open:active{ opacity:.55; }
   .book-cover{
-    width:40px; height:52px; flex:0 0 auto; border-radius:6px 10px 10px 6px;
+    width:44px; height:60px; flex:0 0 auto; border-radius:3px 5px 5px 3px; overflow:hidden;
     background:var(--accent-soft); color:var(--accent);
     display:flex; align-items:center; justify-content:center;
+    box-shadow:0 1px 3px rgba(0,0,0,.18), 0 4px 10px rgba(0,0,0,.08);
   }
+  .book-cover img{ width:100%; height:100%; object-fit:cover; display:block; }
   .book-info{ flex:1 1 auto; min-width:0; }
-  .book-name{ font-size:14.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .book-meta{ font-size:12px; color:var(--muted); margin-top:3px; }
-  .book-bar{ height:4px; border-radius:4px; background:var(--soft); margin-top:8px; overflow:hidden; position:relative; }
-  .book-bar span{ position:absolute; top:0; bottom:0; right:0; background:var(--accent); border-radius:4px; }
+  .book-name{ font-size:16px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .book-meta{ font-size:13px; color:var(--muted); margin-top:3px; font-variant-numeric:tabular-nums; }
+  .book-bar{ height:3px; border-radius:3px; background:var(--fill-strong); margin-top:9px; overflow:hidden; position:relative; }
+  .book-bar span{ position:absolute; top:0; bottom:0; right:0; background:var(--accent); border-radius:3px; }
+  .book-item.current .book-name::after{
+    content:"تقرأه الآن"; font-size:11px; font-weight:600; color:var(--accent);
+    background:var(--accent-soft); border-radius:6px; padding:2px 6px; margin-inline-start:8px;
+    vertical-align:2px;
+  }
   .icon-btn{
     flex:0 0 auto; appearance:none; border:none; background:transparent; color:var(--muted);
     border-radius:10px; width:38px; height:38px; cursor:pointer; touch-action:manipulation;
     display:inline-flex; align-items:center; justify-content:center;
   }
-  .icon-btn:active{ background:var(--soft); color:var(--danger); }
+  .icon-btn:active{ color:var(--danger); background:var(--fill); }
+  .book-item + .book-item::before{ right:70px !important; }
+  .add-cell{ color:var(--accent); font-weight:500; }
+  .add-cell .sq{ background:var(--accent-soft); color:var(--accent); }
 
   /* ---------- Viewer ---------- */
   #viewer{
     flex:1 1 auto; overflow-y:auto; overflow-x:hidden;
     -webkit-overflow-scrolling:touch;
     background:var(--bg);
-    padding-top:10px; padding-bottom:calc(18px + var(--safe-b));
+    padding-top:12px; padding-bottom:calc(20px + var(--safe-b));
     padding-left:var(--safe-l); padding-right:var(--safe-r);
     display:none;
   }
-  #viewer.show{ display:block; }
+  #viewer.show{ display:block; animation:fadeIn .4s ease both; }
+  @keyframes fadeIn{ from{ opacity:0; } to{ opacity:1; } }
   /* Slightly darker than the page, never pure black: a stark black gutter
      next to the page reads as more glare in a dark room (no per-pixel
      dimming on an LCD), and pure black also isn't what the photophobia
      research below is optimizing for anyway. */
   #viewer.night{ background:#14100c; }
-  #pages{ display:flex; flex-direction:column; align-items:center; gap:10px; }
+  #pages{ display:flex; flex-direction:column; align-items:center; gap:12px; }
   .pwrap{
-    position:relative; background:#fff; box-shadow:0 1px 3px rgba(40,30,15,.10), 0 6px 18px rgba(40,30,15,.06);
-    flex:0 0 auto;
+    position:relative; background:#fff;
+    box-shadow:0 0 0 .5px rgba(60,45,25,.08), 0 2px 6px rgba(60,45,25,.07), 0 10px 24px rgba(60,45,25,.06);
+    flex:0 0 auto; transition:background-color .35s ease;
   }
   /* The PDF canvas is transparent wherever the page has no ink (pdf.js
      never paints an opaque background), so it's this wrapper color —
@@ -346,7 +478,9 @@
      white into, so the wrapper and the canvas's own painted background
      look like one continuous surface. */
   #viewer.night .pwrap{ background:#1e1712; box-shadow:0 1px 8px rgba(0,0,0,.6); }
-  .pwrap canvas{ display:block; width:100%; height:100%; }
+  /* Rendered pages fade in instead of popping in. */
+  .pwrap canvas{ display:block; width:100%; height:100%; opacity:0; transition:opacity .28s ease, filter .35s ease; }
+  .pwrap canvas.ready{ opacity:1; }
   /* Tuned (not just eyeballed) to hit two specific research-backed
      colors: black text -> a warm amber-cream ink (~#d2b88c) and white
      paper -> a warm dark umber background (~#1e1712), at a moderate
@@ -363,46 +497,47 @@
      colored images/highlights in the document. */
   #viewer.night .pwrap canvas{ filter:invert(0.83) sepia(0.387) saturate(2.311) brightness(0.792) contrast(1.13); }
   .pnum{
-    position:absolute; bottom:6px; inset-inline-end:8px; font-size:10px; color:#fff;
-    background:rgba(0,0,0,.4); padding:2px 7px; border-radius:999px; pointer-events:none;
-    font-variant-numeric:tabular-nums;
-  }
-  .pwrap.loading::before{
-    content:""; position:absolute; inset:0; background:
-      repeating-linear-gradient(45deg, rgba(0,0,0,.025) 0 10px, rgba(0,0,0,.05) 10px 20px);
+    position:absolute; bottom:8px; inset-inline-end:8px; font-size:11px; color:#fff;
+    background:rgba(0,0,0,.35); padding:2px 8px; border-radius:999px; pointer-events:none;
+    font-variant-numeric:tabular-nums; z-index:1;
   }
 
-  /* ---------- Toast ---------- */
+  /* ---------- Toast (HUD pill) ---------- */
   #toast{
-    position:fixed; bottom:calc(24px + var(--safe-b)); left:50%; transform:translateX(-50%) translateY(16px);
-    background:#2a241c; color:#f6efe2; padding:11px 18px; border-radius:999px; font-size:13.5px;
-    opacity:0; transition:opacity .22s, transform .22s; pointer-events:none; z-index:70;
+    position:fixed; bottom:calc(28px + var(--safe-b)); left:50%;
+    transform:translate(-50%, 24px) scale(.96);
+    background:rgba(38,32,26,.88); color:#fbf4e8; padding:12px 20px; border-radius:16px; font-size:14.5px;
+    -webkit-backdrop-filter:blur(20px) saturate(1.6); backdrop-filter:blur(20px) saturate(1.6);
+    opacity:0; transition:opacity .25s ease, transform .4s var(--spring); pointer-events:none; z-index:70;
     max-width:min(88vw, 460px); text-align:center; box-shadow:var(--shadow); line-height:1.5;
   }
-  html.night-mode #toast{ background:#3a2f24; color:#ecd9b6; }
-  #toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+  html.night-mode #toast{ background:rgba(58,46,36,.9); color:#ecd9b6; }
+  #toast.show{ opacity:1; transform:translate(-50%, 0) scale(1); }
 
   #updateBanner{
     position:fixed; left:12px; right:12px; bottom:calc(14px + var(--safe-b));
     max-width:480px; margin:0 auto;
-    z-index:55; background:var(--accent); color:var(--accent-contrast);
-    border-radius:16px; padding:10px 12px;
-    display:flex; align-items:center; gap:10px; box-shadow:var(--shadow);
-    font-size:13.5px;
+    z-index:55; background:var(--panel); color:var(--text);
+    border-radius:16px; padding:10px 10px 10px 14px;
+    display:flex; align-items:center; gap:8px; box-shadow:var(--shadow);
+    font-size:15px; animation:rise .5s var(--spring) both;
   }
-  #updateBanner span{ flex:1 1 auto; }
-  #updateBanner button{
-    appearance:none; border:1px solid currentColor; background:transparent;
-    color:inherit; border-radius:10px; padding:7px 12px; font-size:13px; cursor:pointer;
+  #updateBanner span{ flex:1 1 auto; padding-right:6px; }
+  #updateNowBtn{
+    appearance:none; border:none; background:var(--accent); color:var(--accent-contrast);
+    border-radius:10px; padding:8px 14px; font-size:14px; font-weight:600; cursor:pointer;
     touch-action:manipulation; flex:0 0 auto;
   }
-  #updateDismissBtn{ padding:7px 9px !important; border-color:transparent !important; }
+  #updateDismissBtn{
+    appearance:none; border:none; background:transparent; color:var(--muted); font-size:15px;
+    width:32px; height:32px; cursor:pointer; flex:0 0 auto;
+  }
 
   /* ---------- Sleep-timer dim screen ---------- */
   .sleep-dim{
     position:fixed; inset:0; background:#000; z-index:100;
     display:flex; align-items:center; justify-content:center;
-    cursor:pointer; touch-action:manipulation;
+    cursor:pointer; touch-action:manipulation; animation:fadeIn 1.2s ease both;
   }
   .sleep-dim-msg{
     color:#3a3a3a; font-size:14px; text-align:center; line-height:2;
@@ -410,45 +545,75 @@
   }
   .sleep-dim-hint{ font-size:11px; color:#2a2a2a; }
 
-  /* ---------- Modals ---------- */
+  /* ---------- Dialogs ---------- */
+  /* Always laid out, just invisible when closed — so they can animate
+     out as well as in (display:none can't transition). */
   .modal-overlay{
-    position:fixed; inset:0; background:rgba(25,18,10,.5);
-    display:none; align-items:center; justify-content:center; z-index:60;
+    position:fixed; inset:0; z-index:60;
+    display:flex; align-items:center; justify-content:center;
     padding:20px; padding-top:calc(20px + var(--safe-t)); padding-bottom:calc(20px + var(--safe-b));
+    background:transparent; visibility:hidden; pointer-events:none;
+    transition:background-color .35s ease, visibility 0s linear .4s;
   }
-  .modal-overlay.open{ display:flex; animation:fade .16s ease-out; }
-  @keyframes fade{ from{ opacity:0; } to{ opacity:1; } }
+  .modal-overlay.open{
+    background:var(--dim); visibility:visible; pointer-events:auto;
+    transition:background-color .35s ease, visibility 0s;
+  }
   .modal-card{
-    background:var(--panel); border-radius:24px; padding:22px;
-    width:min(340px, 100%); box-shadow:var(--shadow);
-    max-height:100%; overflow-y:auto;
+    background:var(--panel); border-radius:14px;
+    width:min(300px, 100%); box-shadow:var(--shadow);
+    max-height:100%; overflow-y:auto; text-align:center;
+    transform:scale(1.12); opacity:0;
+    transition:transform .32s var(--spring), opacity .2s ease;
   }
-  .modal-overlay.open .modal-card{ animation:pop .18s ease-out; }
-  .modal-card h3{ margin:0 0 6px; font-size:18px; text-align:center; }
-  .modal-card input[type=text]{
-    width:100%; padding:14px 10px; border:1px solid var(--border); border-radius:14px;
-    font-size:22px; text-align:center; background:var(--soft); color:var(--text);
-    font-variant-numeric:tabular-nums; font-family:inherit; margin-top:10px;
-  }
-  .modal-card input[type=text]:focus{ outline:2px solid var(--accent); outline-offset:0; }
-  .modal-hint{ font-size:13px; color:var(--muted); margin-top:8px; text-align:center; line-height:1.6; }
-  .btnrow{ display:flex; gap:10px; margin-top:18px; }
-  .btn{
-    flex:1 1 0; appearance:none; border:1px solid var(--border); background:var(--panel);
-    color:var(--text); border-radius:14px; padding:12px; font-size:15px; cursor:pointer;
-    touch-action:manipulation; min-height:46px;
-  }
-  .btn:active{ background:var(--soft); }
-  .btn.accent{ background:var(--accent); border-color:var(--accent); color:var(--accent-contrast); font-weight:600; }
-  .btn.accent:active{ filter:brightness(.92); }
-  .btn.danger{ background:var(--danger); border-color:var(--danger); color:#fff; font-weight:600; }
-  .btn.wide{ width:100%; flex:none; display:flex; align-items:center; justify-content:center; gap:8px; }
+  .modal-overlay.open .modal-card{ transform:none; opacity:1; }
 
-  .modal-card.list-card{ width:min(440px, 100%); display:flex; flex-direction:column; }
-  .modal-card.list-card .book-list{ overflow-y:auto; margin-top:14px; min-height:0; }
+  /* iOS alert: title, message, then full-width buttons split by hairlines. */
+  .alert{ padding:20px 16px 0; }
+  .alert h3{ margin:0 0 4px; font-size:17px; font-weight:600; }
+  .modal-hint{ font-size:13px; color:var(--muted); margin-top:4px; line-height:1.5; }
+  .btnrow{ display:flex; margin:20px -16px 0; border-top:.5px solid var(--separator); }
+  .btn{
+    flex:1 1 0; appearance:none; border:none; background:transparent; color:var(--accent);
+    padding:0 8px; min-height:46px; font-size:17px; cursor:pointer; touch-action:manipulation;
+  }
+  .btn + .btn{ border-inline-start:.5px solid var(--separator); }
+  .btn:active{ background:var(--fill); }
+  .btn.accent{ font-weight:600; }
+  .btn.danger{ color:var(--danger); font-weight:600; }
+  .alert input[type=text]{
+    width:100%; padding:10px; border:.5px solid var(--separator); border-radius:10px;
+    font-size:28px; font-weight:600; text-align:center; background:var(--fill); color:var(--text);
+    font-variant-numeric:tabular-nums; font-family:inherit; margin-top:12px;
+  }
+  .alert input[type=text]:focus{ outline:2px solid var(--accent); outline-offset:-1px; }
+  .alert input[type=range]{ margin-top:10px; }
   .resume-page{
-    font-size:44px; font-weight:700; color:var(--accent); text-align:center;
-    margin:14px 0 2px; font-variant-numeric:tabular-nums;
+    font-size:46px; font-weight:700; color:var(--accent); line-height:1.15;
+    margin:12px 0 0; font-variant-numeric:tabular-nums; letter-spacing:-1px;
+  }
+
+  /* Bottom sheets on phones; centered cards on wide screens. */
+  .modal-overlay.sheet{ align-items:flex-end; padding:0; padding-top:calc(44px + var(--safe-t)); }
+  .sheet .modal-card{
+    width:100%; max-width:none; height:auto; max-height:100%;
+    display:flex; flex-direction:column; overflow:hidden; text-align:start;
+    background:var(--bg); border-radius:16px 16px 0 0;
+    padding-bottom:var(--safe-b); padding-left:var(--safe-l); padding-right:var(--safe-r);
+    transform:translate3d(0,100%,0); opacity:1;
+    transition:transform .45s var(--spring);
+  }
+  .sheet.open .modal-card{ transform:none; }
+  .sheet .sheet-body{ padding-bottom:16px; }
+  @media (min-width:700px){
+    .modal-overlay.sheet{ align-items:center; padding:32px; }
+    .sheet .modal-card{
+      width:min(520px, 100%); max-height:min(720px, 100%); border-radius:16px;
+      transform:translate3d(0,28px,0) scale(.97); opacity:0;
+      transition:transform .4s var(--spring), opacity .22s ease;
+    }
+    .sheet.open .modal-card{ transform:none; opacity:1; }
+    .sheet .grabber{ display:none; }
   }
 
   /* ---------- Quote selection / composer / list ---------- */
@@ -456,21 +621,24 @@
      room to show a whole page image plus our own selection highlight
      drawn over it. */
   .quote-select-overlay{ padding:0; align-items:stretch; }
+  .quote-select-overlay .modal-card{ transform:translate3d(0,100%,0); opacity:1; transition:transform .45s var(--spring); }
+  .quote-select-overlay.open .modal-card{ transform:none; }
   .quote-select-card{
-    background:var(--bg); width:100%; height:100%;
-    display:flex; flex-direction:column;
-    padding-top:calc(14px + var(--safe-t)); padding-bottom:calc(14px + var(--safe-b));
+    background:var(--bg); width:100%; height:100%; max-height:none; border-radius:0;
+    display:flex; flex-direction:column; text-align:start;
+    padding-top:calc(6px + var(--safe-t)); padding-bottom:calc(14px + var(--safe-b));
     padding-left:calc(14px + var(--safe-l)); padding-right:calc(14px + var(--safe-r));
   }
-  .quote-select-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; }
-  .quote-select-head h3{ margin:0; font-size:17px; }
-  .quote-select-hint{ font-size:13px; color:var(--muted); margin:8px 0 12px; text-align:center; }
+  .quote-select-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:44px; }
+  .quote-select-head h3{ margin:0; font-size:17px; font-weight:600; }
+  .quote-select-hint{ font-size:13.5px; color:var(--muted); margin:4px 0 12px; text-align:center; }
   /* The whole page is scaled to fit here at once (never scrolled), so
      scrolling the scroll-less container never fights the drag gesture
      that selects text. */
   .quote-select-scroll{
-    flex:1 1 auto; overflow:hidden; border:1px solid var(--border); border-radius:14px;
+    flex:1 1 auto; overflow:hidden; border-radius:12px;
     background:#fff; display:flex; align-items:center; justify-content:center;
+    box-shadow:inset 0 0 0 .5px var(--separator);
   }
   /* touch-action:none hands every drag on the page to our own pointer
      handlers below — native text selection isn't used at all (it isn't
@@ -498,130 +666,148 @@
     content:""; position:absolute; right:50%; top:100%; width:2px;
     height:var(--stem-h, 20px); background:var(--accent); transform:translateX(50%);
   }
-  .quote-select-actions{ display:flex; gap:8px; margin-top:12px; }
+  .quote-select-actions{ display:flex; margin-top:12px; animation:rise .35s var(--spring) both; }
+  .quote-select-actions .btn-primary{ width:100%; }
 
-  .quote-compose-card{ width:min(440px, 100%); }
-  .quote-field-label{ display:block; font-size:12.5px; color:var(--muted); margin:14px 0 6px; font-weight:600; }
+  .quote-compose-card{ width:min(460px, 100%); padding:0 16px 16px; text-align:start; }
+  .compose-head{
+    display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:52px;
+    margin:0 -4px 4px;
+  }
+  .compose-head h3{ margin:0; font-size:17px; font-weight:600; }
+  .quote-field-label{ display:block; font-size:13px; color:var(--muted); margin:12px 4px 6px; }
   .quote-textarea{
-    width:100%; padding:12px; border:1px solid var(--border); border-radius:14px;
-    font-size:15px; font-family:inherit; background:var(--soft); color:var(--text);
+    width:100%; padding:12px; border:none; border-radius:10px;
+    font-size:16px; font-family:inherit; background:var(--fill); color:var(--text);
     resize:vertical; line-height:1.7;
   }
-  .quote-textarea:focus{ outline:2px solid var(--accent); outline-offset:0; }
+  .quote-textarea:focus{ outline:2px solid var(--accent); outline-offset:-1px; }
 
-  .quote-item{
-    background:var(--panel); border:1px solid var(--border); border-radius:16px; padding:14px;
-    border-inline-start:4px solid var(--accent);
+  .quote-item{ display:block; padding:14px 16px; }
+  .quote-item-text{
+    font-size:16px; line-height:1.85; white-space:pre-wrap;
+    border-inline-start:3px solid var(--accent); padding-inline-start:12px;
   }
-  .quote-item-text{ font-size:15px; line-height:1.8; white-space:pre-wrap; }
   .quote-item-comment{
-    font-size:13px; color:var(--text); line-height:1.6; margin-top:10px;
-    background:var(--soft); border-radius:10px; padding:8px 10px;
+    font-size:14px; line-height:1.6; margin-top:10px; color:var(--muted);
   }
-  .quote-item-meta{ font-size:12px; color:var(--muted); margin-top:10px; }
-  .quote-item-actions{ display:flex; gap:6px; margin-top:10px; }
+  .quote-item-meta{ font-size:12.5px; color:var(--muted); margin-top:10px; }
+  .quote-item-actions{ display:flex; gap:18px; margin-top:8px; }
   .quote-item-actions button{
-    flex:1; appearance:none; border:1px solid var(--border); background:transparent; color:var(--text);
-    border-radius:10px; padding:8px; font-size:12.5px; cursor:pointer; touch-action:manipulation;
+    appearance:none; border:none; background:transparent; color:var(--accent);
+    padding:4px 0; font-size:14.5px; cursor:pointer; touch-action:manipulation;
   }
-  .quote-item-actions button:active{ background:var(--soft); }
+  .quote-item-actions button:last-child{ color:var(--danger); margin-inline-start:auto; }
+  .quote-item-actions button:active{ opacity:.4; }
+  .empty-state{ text-align:center; color:var(--muted); font-size:15px; line-height:1.6; padding:28px 24px; }
 
   input[type=file]{ display:none; }
+
+  @media (prefers-reduced-motion: reduce){
+    *, *::before, *::after{ animation-duration:.01ms !important; transition-duration:.01ms !important; }
+  }
 </style>
 </head>
 <body class="no-book">
 <div id="app">
 
   <div id="toolbar">
-    <button class="tbtn" id="openBtn" title="مكتبتي" aria-label="مكتبتي"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5z"/></svg></button>
+    <button class="tbtn" id="openBtn" title="مكتبتي" aria-label="مكتبتي"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5z"/></svg></button>
     <button type="button" id="pageIndicator" class="reading-only" title="الانتقال إلى صفحة"><span class="pi-main" id="piMain">—</span><span class="pi-sub" id="piSub" hidden></span></button>
     <div class="spacer"></div>
     <span id="bookTitle" class="reading-only"></span>
     <div class="spacer"></div>
-    <button class="tbtn reading-only" id="quoteBtn" title="اقتباس نص" aria-label="اقتباس نص"><svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor"><path d="M9.5 7C6.5 7 4.5 9.2 4.5 12.3c0 2.6 1.7 4.4 4 4.4.2 0 .4 0 .6-.1-.3 1.2-1.2 2.1-2.6 2.6l.6 1.3c2.6-.8 4.4-2.8 4.4-5.7V11c0-2.3-1-4-2-4zm9 0c-3 0-5 2.2-5 5.3 0 2.6 1.7 4.4 4 4.4.2 0 .4 0 .6-.1-.3 1.2-1.2 2.1-2.6 2.6l.6 1.3c2.6-.8 4.4-2.8 4.4-5.7V11c0-2.3-1-4-2-4z"/></svg></button>
-    <button class="tbtn reading-only" id="fsBtn" title="ملء الشاشة" aria-label="ملء الشاشة"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+    <button class="tbtn reading-only" id="quoteBtn" title="اقتباس نص" aria-label="اقتباس نص"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M9.5 7C6.5 7 4.5 9.2 4.5 12.3c0 2.6 1.7 4.4 4 4.4.2 0 .4 0 .6-.1-.3 1.2-1.2 2.1-2.6 2.6l.6 1.3c2.6-.8 4.4-2.8 4.4-5.7V11c0-2.3-1-4-2-4zm9 0c-3 0-5 2.2-5 5.3 0 2.6 1.7 4.4 4 4.4.2 0 .4 0 .6-.1-.3 1.2-1.2 2.1-2.6 2.6l.6 1.3c2.6-.8 4.4-2.8 4.4-5.7V11c0-2.3-1-4-2-4z"/></svg></button>
+    <button class="tbtn reading-only" id="fsBtn" title="ملء الشاشة" aria-label="ملء الشاشة"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
     <button class="tbtn reading-only" id="playBtn" title="تمرير تلقائي" aria-label="تمرير تلقائي"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg></button>
-    <button class="tbtn" id="settingsBtn" title="الإعدادات" aria-label="الإعدادات"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    <button class="tbtn" id="settingsBtn" title="الإعدادات" aria-label="الإعدادات"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     <div id="readProgress" class="reading-only"><span id="readProgressFill"></span></div>
+  </div>
 
-    <div id="settingsPanel">
-      <div class="sp-group reading-only">
-        <div class="sp-head"><span class="sp-label">حجم الصفحة</span><span class="sp-val" id="zoomHint">100%</span></div>
-        <div class="row">
-          <button class="stepbtn" id="zoomMinus" type="button" title="تصغير">−</button>
-          <input type="range" id="zoomRange" min="1" max="130" step="1" value="100" aria-label="حجم الصفحة">
-          <button class="stepbtn" id="zoomPlus" type="button" title="تكبير">+</button>
+  <div id="settingsPanel" role="dialog" aria-label="الإعدادات">
+    <div class="sheet-head" id="settingsHead">
+      <div class="grabber"></div>
+      <div class="sheet-title">الإعدادات</div>
+      <span></span>
+      <button type="button" class="text-btn bold" id="settingsDoneBtn">تم</button>
+    </div>
+    <div class="sheet-body">
+      <div class="group-label reading-only">العرض</div>
+      <div class="group reading-only">
+        <div class="cell col">
+          <div class="cell-row"><span class="cell-t">حجم الصفحة</span><span class="cell-v" id="zoomHint">100%</span></div>
+          <div class="row">
+            <button class="stepbtn" id="zoomMinus" type="button" title="تصغير">−</button>
+            <input type="range" id="zoomRange" min="1" max="130" step="1" value="100" aria-label="حجم الصفحة">
+            <button class="stepbtn" id="zoomPlus" type="button" title="تكبير">+</button>
+          </div>
+        </div>
+        <div class="cell col">
+          <div class="cell-row"><span class="cell-t">سرعة التمرير التلقائي</span><span class="cell-v" id="speedHint">7</span></div>
+          <div class="row">
+            <button class="stepbtn" id="speedMinus" type="button" title="أبطأ">−</button>
+            <input type="range" id="speedRange" min="1" max="20" step="1" value="7" aria-label="سرعة التمرير التلقائي">
+            <button class="stepbtn" id="speedPlus" type="button" title="أسرع">+</button>
+          </div>
         </div>
       </div>
 
-      <div class="sp-group reading-only">
-        <div class="sp-head"><span class="sp-label">سرعة التمرير التلقائي</span><span class="sp-val" id="speedHint">7</span></div>
-        <div class="row">
-          <button class="stepbtn" id="speedMinus" type="button" title="أبطأ">−</button>
-          <input type="range" id="speedRange" min="1" max="20" step="1" value="7" aria-label="سرعة التمرير التلقائي">
-          <button class="stepbtn" id="speedPlus" type="button" title="أسرع">+</button>
-        </div>
-      </div>
-
-      <div class="sp-card">
-        <div class="sp-line">
-          <span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span>
-          <div class="grow"><div class="t">الوضع الليلي</div><div class="s">ألوان دافئة هادئة للقراءة في الظلام</div></div>
+      <div class="group-label">القراءة</div>
+      <div class="group">
+        <div class="cell has-icon">
+          <span class="sq" style="--c:#6a5aa6;"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg></span>
+          <span class="cell-t">الوضع الليلي</span>
           <button type="button" class="switch" id="nightSwitch" role="switch" aria-checked="false" aria-label="الوضع الليلي"></button>
         </div>
-        <div class="sp-sleep reading-only">
-          <div class="sp-line">
-            <span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg></span>
-            <div class="grow"><div class="t">مؤقت النوم</div><div class="s">يوقف التمرير ويطفئ الشاشة بعد مدة</div></div>
+        <div class="cell col has-icon reading-only">
+          <div class="cell-row">
+            <span class="sq" style="--c:#e0892d;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.3 2.3M9.5 2.5h5"/></svg></span>
+            <span class="cell-t">مؤقت النوم<span class="cell-sub">يوقف التمرير ويطفئ الشاشة</span></span>
           </div>
-          <div class="chips" id="sleepChips">
+          <div class="seg" id="sleepChips">
+            <span class="seg-thumb"></span>
             <button type="button" class="chip" data-min="15">15 د</button>
             <button type="button" class="chip" data-min="30">30 د</button>
             <button type="button" class="chip" data-min="45">45 د</button>
             <button type="button" class="chip" data-min="60">60 د</button>
           </div>
-          <div id="countdownBadge"><span>يتوقف بعد <b id="countdownText">00:00</b></span><button type="button" id="sleepCancelBtn">إلغاء المؤقت</button></div>
+          <div id="countdownBadge"><span>تنطفئ الشاشة بعد <b id="countdownText">00:00</b></span><button type="button" class="text-btn" id="sleepCancelBtn">إلغاء المؤقت</button></div>
         </div>
       </div>
 
-      <div class="sp-card">
-        <div class="sp-line">
-          <button type="button" class="sp-item reading-only" id="shareBtn">
-            <span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="13" height="9" rx="1.5"/><path d="M5 17h7"/><rect x="17" y="8" width="5" height="12" rx="1.2"/><path d="M19.5 17.5h0"/></svg></span>
-            <span class="grow"><span class="t" style="display:block;">متابعة القراءة على جهاز آخر</span><span class="s" style="display:block;">رابط واحد يفتح الكتاب على نفس صفحتك</span></span>
-            <svg class="chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
-          </button>
-        </div>
-        <div class="sp-line">
-          <button type="button" class="sp-item" id="quotesBtn">
-            <span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M9.5 7C6.5 7 4.5 9.2 4.5 12.3c0 2.6 1.7 4.4 4 4.4.2 0 .4 0 .6-.1-.3 1.2-1.2 2.1-2.6 2.6l.6 1.3c2.6-.8 4.4-2.8 4.4-5.7V11c0-2.3-1-4-2-4zm9 0c-3 0-5 2.2-5 5.3 0 2.6 1.7 4.4 4 4.4.2 0 .4 0 .6-.1-.3 1.2-1.2 2.1-2.6 2.6l.6 1.3c2.6-.8 4.4-2.8 4.4-5.7V11c0-2.3-1-4-2-4z"/></svg></span>
-            <span class="grow t">الاقتباسات المحفوظة</span>
-            <svg class="chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
-          </button>
-        </div>
-        <div class="sp-line">
-          <button type="button" class="sp-item" id="libraryBtn">
-            <span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5z"/></svg></span>
-            <span class="grow t">مكتبتي</span>
-            <svg class="chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
-          </button>
-        </div>
+      <div class="group" style="margin-top:22px;">
+        <button type="button" class="cell has-icon reading-only" id="shareBtn">
+          <span class="sq" style="--c:#2f7fd0;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></span>
+          <span class="cell-t">متابعة القراءة على جهاز آخر<span class="cell-sub">رابط يفتح الكتاب على نفس صفحتك</span></span>
+          <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+        </button>
+        <button type="button" class="cell has-icon" id="quotesBtn">
+          <span class="sq" style="--c:#c29a1f;"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M9.5 7C6.5 7 4.5 9.2 4.5 12.3c0 2.6 1.7 4.4 4 4.4.2 0 .4 0 .6-.1-.3 1.2-1.2 2.1-2.6 2.6l.6 1.3c2.6-.8 4.4-2.8 4.4-5.7V11c0-2.3-1-4-2-4zm9 0c-3 0-5 2.2-5 5.3 0 2.6 1.7 4.4 4 4.4.2 0 .4 0 .6-.1-.3 1.2-1.2 2.1-2.6 2.6l.6 1.3c2.6-.8 4.4-2.8 4.4-5.7V11c0-2.3-1-4-2-4z"/></svg></span>
+          <span class="cell-t">الاقتباسات المحفوظة</span>
+          <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+        </button>
+        <button type="button" class="cell has-icon" id="libraryBtn">
+          <span class="sq" style="--c:#a9673f;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5z"/></svg></span>
+          <span class="cell-t">مكتبتي</span>
+          <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+        </button>
       </div>
 
       <div id="buildInfo"></div>
     </div>
   </div>
+  <div id="settingsBackdrop"></div>
 
   <div id="dropzone" class="hide">
     <div class="dz-box" id="dzBox">
-      <div class="dz-logo"><svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.5c2.7-1.3 6-1.3 10 1v14c-4-2.3-7.3-2.3-10-1v-14z"/><path d="M22 5.5c-2.7-1.3-6-1.3-10 1v14c4-2.3 7.3-2.3 10-1v-14z"/></svg></div>
+      <div class="dz-logo"><svg viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.5c2.7-1.3 6-1.3 10 1v14c-4-2.3-7.3-2.3-10-1v-14z"/><path d="M22 5.5c-2.7-1.3-6-1.3-10 1v14c4-2.3 7.3-2.3 10-1v-14z"/></svg></div>
       <h1>القارئ المريح</h1>
       <p>اقرأ كتبك بتمرير هادئ، وتمرير تلقائي، ووضع ليلي مريح للعين.</p>
-      <button id="openBtnBig" class="btn-primary" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>اختر كتاب PDF</button>
+      <button id="openBtnBig" class="btn-primary" type="button">اختر كتاب PDF</button>
       <div class="dz-drop-hint">أو اسحب الملف وأفلته هنا</div>
       <div id="recentSection" hidden>
-        <div class="section-title">تابع القراءة</div>
-        <div class="book-list" id="recentList"></div>
+        <div class="group-label">تابع القراءة</div>
+        <div class="group" id="recentList"></div>
       </div>
     </div>
   </div>
@@ -635,7 +821,7 @@
 
   <div id="updateBanner" hidden>
     <span>يوجد إصدار أحدث من القارئ</span>
-    <button id="updateNowBtn" type="button">تحديث الآن</button>
+    <button id="updateNowBtn" type="button">تحديث</button>
     <button id="updateDismissBtn" type="button" aria-label="إغلاق">✕</button>
   </div>
 
@@ -643,20 +829,29 @@
     <div class="sleep-dim-msg">🌙 تصبح على خير<br><span class="sleep-dim-hint">المس للعودة</span></div>
   </div>
 
-  <div id="libraryOverlay" class="modal-overlay">
-    <div class="modal-card list-card">
-      <h3>مكتبتي</h3>
-      <button class="btn accent wide" id="addBookBtn" type="button" style="margin-top:12px;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>إضافة كتاب PDF</button>
-      <div class="book-list" id="libraryList"></div>
-      <div class="modal-hint" id="libraryEmptyHint" hidden>لا توجد كتب بعد — أضف أول كتاب ليُحفظ هنا على هذا الجهاز</div>
-      <div class="btnrow">
-        <button class="btn" id="libraryCloseBtn" type="button">إغلاق</button>
+  <div id="libraryOverlay" class="modal-overlay sheet">
+    <div class="modal-card">
+      <div class="sheet-head" id="libraryHead">
+        <div class="grabber"></div>
+        <div class="sheet-title">مكتبتي</div>
+        <span></span>
+        <button type="button" class="text-btn bold" id="libraryCloseBtn">تم</button>
+      </div>
+      <div class="sheet-body">
+        <div class="group">
+          <button type="button" class="cell has-icon add-cell" id="addBookBtn">
+            <span class="sq"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
+            <span class="cell-t">إضافة كتاب PDF</span>
+          </button>
+        </div>
+        <div class="group" id="libraryList"></div>
+        <div class="empty-state" id="libraryEmptyHint" hidden>لا توجد كتب بعد.<br>الكتب التي تضيفها تُحفظ هنا على هذا الجهاز.</div>
       </div>
     </div>
   </div>
 
   <div id="deleteOverlay" class="modal-overlay">
-    <div class="modal-card">
+    <div class="modal-card alert">
       <h3>حذف الكتاب؟</h3>
       <div class="modal-hint" id="deleteHint"></div>
       <div class="btnrow">
@@ -667,9 +862,10 @@
   </div>
 
   <div id="gotoOverlay" class="modal-overlay">
-    <div class="modal-card">
+    <div class="modal-card alert">
       <h3>الانتقال إلى صفحة</h3>
       <input type="text" id="gotoInput" inputmode="numeric" pattern="[0-9٠-٩]*" value="1" aria-label="رقم الصفحة">
+      <input type="range" id="gotoRange" min="1" max="1" step="1" value="1" aria-label="اختيار الصفحة">
       <div class="modal-hint" id="gotoHint"></div>
       <div class="btnrow">
         <button class="btn" id="gotoCancelBtn" type="button">إلغاء</button>
@@ -679,12 +875,12 @@
   </div>
 
   <div id="resumeOverlay" class="modal-overlay">
-    <div class="modal-card">
+    <div class="modal-card alert">
       <h3>متابعة القراءة</h3>
       <div class="modal-hint" id="resumeBookName"></div>
       <div class="resume-page" id="resumePage"></div>
       <div class="modal-hint" id="resumePageOf"></div>
-      <div class="modal-hint" id="resumeHint">هذا الكتاب غير محفوظ في هذا المتصفح بعد. افتح نفس ملف PDF هنا، وسينتقل القارئ إلى هذه الصفحة تلقائيًا.</div>
+      <div class="modal-hint" id="resumeHint" style="margin-top:10px;">هذا الكتاب غير محفوظ في هذا المتصفح بعد. افتح نفس ملف PDF هنا، وسينتقل القارئ إلى هذه الصفحة تلقائيًا.</div>
       <div class="btnrow">
         <button class="btn" id="resumeLaterBtn" type="button">لاحقًا</button>
         <button class="btn accent" id="resumeOpenBtn" type="button">فتح الملف</button>
@@ -693,10 +889,11 @@
   </div>
 
   <div id="quoteSelectOverlay" class="modal-overlay quote-select-overlay">
-    <div class="quote-select-card">
+    <div class="modal-card quote-select-card">
       <div class="quote-select-head">
+        <button class="text-btn" id="quoteSelectCancelBtn" type="button">إلغاء</button>
         <h3>تحديد نص للاقتباس</h3>
-        <button class="btn" id="quoteSelectCancelBtn" type="button" style="flex:none;min-height:0;padding:8px 16px;">إلغاء</button>
+        <span style="min-width:40px;"></span>
       </div>
       <div class="quote-select-hint" id="quoteSelectHint">جارٍ تجهيز الصفحة…</div>
       <div class="quote-select-scroll" id="quoteSelectScroll">
@@ -707,39 +904,43 @@
         </div>
       </div>
       <div class="quote-select-actions" id="quoteSelectActions" hidden>
-        <button class="btn accent" id="quoteSelectConfirmBtn" type="button">اقتباس النص المحدد</button>
+        <button class="btn-primary" id="quoteSelectConfirmBtn" type="button">اقتباس النص المحدد</button>
       </div>
     </div>
   </div>
 
   <div id="quoteComposeOverlay" class="modal-overlay">
     <div class="modal-card quote-compose-card">
-      <h3>الاقتباس</h3>
-      <div class="modal-hint" id="quoteComposeSource"></div>
+      <div class="compose-head">
+        <button class="text-btn" id="quoteComposeCancelBtn" type="button">إلغاء</button>
+        <h3>اقتباس جديد</h3>
+        <button class="text-btn bold" id="quoteComposeSaveBtn" type="button">حفظ</button>
+      </div>
+      <div class="modal-hint" id="quoteComposeSource" style="text-align:center;margin-top:0;"></div>
       <label class="quote-field-label" for="quoteTextInput">النص</label>
       <textarea id="quoteTextInput" class="quote-textarea" rows="4"></textarea>
       <label class="quote-field-label" for="quoteCommentInput">تعليقك (اختياري)</label>
       <textarea id="quoteCommentInput" class="quote-textarea" rows="2" placeholder="أضف تعليقًا إن أردت…"></textarea>
-      <div class="btnrow">
-        <button class="btn" id="quoteComposeCancelBtn" type="button">إلغاء</button>
-        <button class="btn accent" id="quoteComposeSaveBtn" type="button">حفظ</button>
-      </div>
     </div>
   </div>
 
-  <div id="quotesListOverlay" class="modal-overlay">
-    <div class="modal-card list-card">
-      <h3>الاقتباسات المحفوظة</h3>
-      <div class="book-list" id="quotesList"></div>
-      <div class="modal-hint" id="quotesEmptyHint" hidden>لا توجد اقتباسات بعد — اضغط زر الاقتباس أعلى الشاشة لتحديد نص من أي صفحة</div>
-      <div class="btnrow">
-        <button class="btn" id="quotesCloseBtn" type="button">إغلاق</button>
+  <div id="quotesListOverlay" class="modal-overlay sheet">
+    <div class="modal-card">
+      <div class="sheet-head" id="quotesHead">
+        <div class="grabber"></div>
+        <div class="sheet-title">الاقتباسات المحفوظة</div>
+        <span></span>
+        <button type="button" class="text-btn bold" id="quotesCloseBtn">تم</button>
+      </div>
+      <div class="sheet-body">
+        <div class="group" id="quotesList"></div>
+        <div class="empty-state" id="quotesEmptyHint" hidden>لا توجد اقتباسات بعد.<br>اضغط زر الاقتباس أعلى الشاشة لتحديد نص من أي صفحة.</div>
       </div>
     </div>
   </div>
 
   <div id="quoteDeleteOverlay" class="modal-overlay">
-    <div class="modal-card">
+    <div class="modal-card alert">
       <h3>حذف الاقتباس؟</h3>
       <div class="modal-hint" id="quoteDeleteHint"></div>
       <div class="btnrow">
@@ -749,6 +950,7 @@
     </div>
   </div>
 </div>
+
 <!-- Self-hosted (not CDN): this is the one library the app cannot work
      without, so it must be available offline from the very first load
      that installed the service worker below. -->
@@ -771,7 +973,7 @@
   // Keep this in sync with version.txt — every deploy should bump both to
   // the same value so the update-checker below only fires for people who
   // are genuinely behind, never for a freshly-loaded copy of the latest.
-  const BUILD_VERSION = "2026-12-06.1";
+  const BUILD_VERSION = "2026-12-06.2";
 
   pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
 
@@ -874,6 +1076,11 @@
   const resumePageOf = $("resumePageOf");
   const resumeLaterBtn = $("resumeLaterBtn");
   const resumeOpenBtn = $("resumeOpenBtn");
+  const settingsHead = $("settingsHead");
+  const settingsDoneBtn = $("settingsDoneBtn");
+  const gotoRange = $("gotoRange");
+  const libraryHead = $("libraryHead");
+  const quotesHead = $("quotesHead");
 
   // ---------- State ----------
   let pdfDoc = null;
@@ -1025,14 +1232,39 @@
     return { id, name: info.name, size: info.size, savedAt: info.savedAt, data: content.data };
   }
   async function loadMeta(id){ return idbGet("meta", id); }
-  // Books saved before fingerprints were recorded get theirs filled in the
-  // next time they're opened, so a "continue reading" link can find them.
-  async function ensureBookFp(id, fp){
-    if(!id || !fp) return;
+  // A small JPEG of page 1, shown as the book's cover in the library.
+  async function makeCoverThumb(doc){
+    const page = await doc.getPage(1);
+    const natural = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: 180 / natural.width });
+    const c = document.createElement("canvas");
+    c.width = Math.round(viewport.width);
+    c.height = Math.round(viewport.height);
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    const url = c.toDataURL("image/jpeg", 0.75);
+    c.width = 0; c.height = 0;
+    return url;
+  }
+  // Fills in what an existing library entry is missing — its fingerprint
+  // (so a "continue reading" link can find it) and its cover — the first
+  // time the book is opened after those were introduced.
+  async function completeBookInfo(id, doc, fp){
+    if(!id) return;
     try{
       const info = await idbGet("bookinfo", id);
-      if(info && info.fp !== fp) await idbPut("bookinfo", Object.assign({}, info, { fp }));
-    }catch(e){ console.error("ensureBookFp failed", e); }
+      if(!info) return;
+      const patch = {};
+      if(fp && info.fp !== fp) patch.fp = fp;
+      if(!info.thumb){
+        const thumb = await makeCoverThumb(doc);
+        if(doc !== pdfDoc) return; // a different book was opened meanwhile
+        patch.thumb = thumb;
+      }
+      if(Object.keys(patch).length) await idbPut("bookinfo", Object.assign({}, info, patch));
+    }catch(e){ console.error("completeBookInfo failed", e); }
   }
   async function deleteBook(id){
     await idbDelete("bookinfo", id);
@@ -1101,8 +1333,15 @@
   const SPEED_MIN = 1, SPEED_MAX = 20, SPEED_STEP = 1;
   zoomPercent = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoomPercent));
   speedValue = Math.max(SPEED_MIN, Math.min(SPEED_MAX, speedValue));
-  zoomRange.value = zoomPercent; updateZoomHint();
-  speedRange.value = speedValue; updateSpeedHint();
+  // The iOS-style track fill is drawn from a CSS variable, since only
+  // Firefox can style a range's "progress" part natively.
+  function paintRange(el){
+    const min = Number(el.min) || 0, max = Number(el.max) || 100;
+    const p = max > min ? (Number(el.value) - min) / (max - min) * 100 : 0;
+    el.style.setProperty("--p", p + "%");
+  }
+  zoomRange.value = zoomPercent; updateZoomHint(); paintRange(zoomRange);
+  speedRange.value = speedValue; updateSpeedHint(); paintRange(speedRange);
   applyNightMode();
   buildInfo.textContent = "الإصدار " + BUILD_VERSION;
 
@@ -1261,13 +1500,14 @@
       // reading position (meta) needs touching.
       if(opts.persist && !alreadySaved){
         currentBookId = currentBookId || generateBookId();
-        saveBookData(currentBookId, name, buf.byteLength, buf, currentBookFp);
-      } else {
-        ensureBookFp(currentBookId, currentBookFp);
+        await saveBookData(currentBookId, name, buf.byteLength, buf, currentBookFp);
       }
       if(currentBookId){
         saveMeta(currentBookId, { lastPage: goto, numPages, readAt: Date.now() });
         saveSetting("lastOpenedBookId", currentBookId);
+        // Deferred so it never competes with drawing the first pages.
+        const doc = pdfDoc, id = currentBookId, fp = currentBookFp;
+        setTimeout(()=> completeBookInfo(id, doc, fp), 1500);
       }
     }catch(err){
       console.error(err);
@@ -1445,6 +1685,7 @@
       await task.promise;
       canvas.getContext("2d").drawImage(off, 0, 0);
       off.width = 0; off.height = 0;
+      canvas.classList.add("ready");
       wrap.dataset.rendered = "1";
       wrap.classList.remove("loading");
     }catch(err){
@@ -1513,6 +1754,7 @@
   function setZoom(val){
     zoomPercent = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round(val)));
     zoomRange.value = zoomPercent;
+    paintRange(zoomRange);
     updateZoomHint();
     saveSetting("zoom", zoomPercent);
     clearTimeout(zoomDebounce);
@@ -1525,12 +1767,29 @@
   // ---------- Go to page (with confirmation) ----------
   pageIndicator.addEventListener("click", ()=>{
     if(!pdfDoc) return;
-    gotoInput.min = rangeStart; gotoInput.max = rangeEnd;
     gotoInput.value = currentPageNum;
+    gotoRange.min = rangeStart; gotoRange.max = rangeEnd;
+    gotoRange.value = currentPageNum;
+    paintRange(gotoRange);
     gotoHint.textContent = "من " + rangeStart + " إلى " + rangeEnd;
     gotoOverlay.classList.add("open");
-    gotoInput.focus();
-    gotoInput.select();
+    // On touch screens the slider is the quick way — popping the keyboard
+    // up straight away would cover it. With a mouse, type right away.
+    if(matchMedia("(pointer:fine)").matches){
+      gotoInput.focus();
+      gotoInput.select();
+    }
+  });
+  gotoRange.addEventListener("input", ()=>{
+    gotoInput.value = gotoRange.value;
+    paintRange(gotoRange);
+  });
+  gotoInput.addEventListener("input", ()=>{
+    const n = parseInt(toWesternDigits(gotoInput.value), 10);
+    if(n){
+      gotoRange.value = Math.max(rangeStart, Math.min(n, rangeEnd));
+      paintRange(gotoRange);
+    }
   });
   function closeGotoModal(){ gotoOverlay.classList.remove("open"); }
   gotoCancelBtn.addEventListener("click", closeGotoModal);
@@ -1552,7 +1811,7 @@
   const TRASH_ICON = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
   function renderBookItem(book){
     const item = document.createElement("div");
-    item.className = "book-item" + (book.id === currentBookId && pdfDoc ? " current" : "");
+    item.className = "cell book-item" + (book.id === currentBookId && pdfDoc ? " current" : "");
 
     const openEl = document.createElement("button");
     openEl.type = "button";
@@ -1560,7 +1819,14 @@
 
     const cover = document.createElement("span");
     cover.className = "book-cover";
-    cover.innerHTML = BOOK_ICON;
+    if(book.thumb){
+      const img = document.createElement("img");
+      img.src = book.thumb;
+      img.alt = "";
+      cover.appendChild(img);
+    } else {
+      cover.innerHTML = BOOK_ICON;
+    }
 
     const info = document.createElement("span");
     info.className = "book-info";
@@ -1992,7 +2258,7 @@
   // ---------- Saved quotes list ----------
   function renderQuoteItem(q){
     const item = document.createElement("div");
-    item.className = "quote-item";
+    item.className = "cell quote-item";
 
     const textEl = document.createElement("div");
     textEl.className = "quote-item-text";
@@ -2039,6 +2305,7 @@
     const quotes = await listQuotes();
     quotesList.innerHTML = "";
     quotesEmptyHint.hidden = quotes.length > 0;
+    quotesList.hidden = quotes.length === 0;
     quotes.forEach(q => quotesList.appendChild(renderQuoteItem(q)));
   }
   async function openQuotesList(){
@@ -2114,11 +2381,53 @@
   });
 
   // ---------- Settings panel toggle ----------
+  function closeSettings(){
+    settingsPanel.classList.remove("open");
+    if(document.body.classList.contains("fullscreen-mode")) armToolbarHide();
+  }
   settingsBtn.addEventListener("click", (e)=>{
     e.stopPropagation();
     settingsPanel.classList.toggle("open");
     if(document.body.classList.contains("fullscreen-mode")) armToolbarHide();
   });
+  settingsDoneBtn.addEventListener("click", (e)=>{ e.stopPropagation(); closeSettings(); });
+
+  // ---------- Swipe a sheet down to dismiss it (phones) ----------
+  // Dragged by its header only, so scrolling the sheet's own content
+  // never fights it. Follows the finger, then either springs back or —
+  // past a quarter of its height, or on a quick downward flick —
+  // continues off-screen as it closes.
+  function enableSheetDrag(card, handle, close){
+    let dragging = false, startY = 0, dy = 0, lastY = 0, lastT = 0, vel = 0;
+    handle.addEventListener("pointerdown", (e)=>{
+      if(matchMedia("(min-width:700px)").matches || e.target.closest("button")) return;
+      dragging = true;
+      startY = lastY = e.clientY; lastT = e.timeStamp; dy = 0; vel = 0;
+      card.style.transition = "none";
+      try{ handle.setPointerCapture(e.pointerId); }catch(err){}
+    });
+    handle.addEventListener("pointermove", (e)=>{
+      if(!dragging) return;
+      const raw = e.clientY - startY;
+      dy = raw > 0 ? raw : raw * 0.15; // resist being pulled up past its natural height
+      const dt = e.timeStamp - lastT;
+      if(dt > 0){ vel = (e.clientY - lastY) / dt; lastY = e.clientY; lastT = e.timeStamp; }
+      card.style.transform = "translate3d(0," + dy + "px,0)";
+    });
+    const end = ()=>{
+      if(!dragging) return;
+      dragging = false;
+      const shouldClose = dy > card.offsetHeight * 0.25 || (dy > 24 && vel > 0.45);
+      card.style.transition = "";
+      card.style.transform = "";
+      if(shouldClose) close();
+    };
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  }
+  enableSheetDrag(settingsPanel, settingsHead, closeSettings);
+  enableSheetDrag(libraryOverlay.querySelector(".modal-card"), libraryHead, closeLibrary);
+  enableSheetDrag(quotesListOverlay.querySelector(".modal-card"), quotesHead, closeQuotesList);
   document.addEventListener("click", (e)=>{
     if(settingsPanel.classList.contains("open") &&
        !settingsPanel.contains(e.target) && e.target !== settingsBtn){
@@ -2134,6 +2443,7 @@
   function setSpeed(val){
     speedValue = Math.max(SPEED_MIN, Math.min(SPEED_MAX, Math.round(val)));
     speedRange.value = speedValue;
+    paintRange(speedRange);
     updateSpeedHint();
     saveSetting("speed", speedValue);
     updateEtaBadge();
@@ -2439,9 +2749,14 @@
     countdownBadge.classList.add("show");
   }
   function markSleepChip(minutes){
-    sleepChips.querySelectorAll(".chip").forEach(c=>{
-      c.classList.toggle("on", minutes != null && Number(c.dataset.min) === minutes);
+    let idx = -1;
+    sleepChips.querySelectorAll(".chip").forEach((c, i)=>{
+      const on = minutes != null && Number(c.dataset.min) === minutes;
+      c.classList.toggle("on", on);
+      if(on) idx = i;
     });
+    sleepChips.classList.toggle("has-sel", idx >= 0);
+    if(idx >= 0) sleepChips.style.setProperty("--i", idx);
   }
   function startSleepTimer(minutes){
     clearTimeout(sleepTimeoutId);
