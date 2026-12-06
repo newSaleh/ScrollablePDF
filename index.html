@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>القارئ المريح — قارئ كتب PDF</title>
-<meta name="description" content="قارئ PDF عمودي خفيف، يعرض الصفحات عند الحاجة فقط، مع تمرير تلقائي وملء الشاشة ومؤقت نوم.">
-<meta name="theme-color" content="#f2f1ec">
+<meta name="description" content="قارئ كتب PDF هادئ بتمرير عمودي، مع تمرير تلقائي ووضع ليلي مريح للعين ومؤقت نوم.">
+<meta name="theme-color" id="themeColorMeta" content="#f6f3ec">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <!-- iOS: launching from an "Add to Home Screen" icon opens without any
@@ -17,19 +17,43 @@
 <meta name="apple-mobile-web-app-title" content="القارئ المريح">
 <style>
   :root{
-    --bg:#f2f1ec;
+    --bg:#f6f3ec;
     --panel:#ffffff;
-    --toolbar:#ffffff;
-    --border:#e2ddd0;
-    --text:#26241f;
-    --muted:#8a8577;
+    --toolbar:#fffdf9;
+    --soft:#f1ece2;
+    --border:#e6dfd1;
+    --text:#2a2620;
+    --muted:#8c8473;
     --accent:#a9673f;
+    --accent-soft:rgba(169,103,63,.12);
     --accent-contrast:#ffffff;
-    --shadow: 0 2px 14px rgba(30,25,15,.08);
+    --danger:#b4432f;
+    --shadow-sm:0 1px 3px rgba(40,30,15,.08);
+    --shadow:0 10px 32px rgba(40,30,15,.14);
+    --radius:16px;
     --safe-t: env(safe-area-inset-top, 0px);
     --safe-b: env(safe-area-inset-bottom, 0px);
     --safe-l: env(safe-area-inset-left, 0px);
     --safe-r: env(safe-area-inset-right, 0px);
+  }
+  /* Night mode re-themes the whole interface, not just the book pages —
+     same warm, amber-on-umber palette as the page filter further below
+     (no pure white or pure black anywhere), so no bright panel or button
+     ever flashes up in a dark room. */
+  html.night-mode{
+    --bg:#14100c;
+    --panel:#1e1712;
+    --toolbar:#1e1712;
+    --soft:#2a2019;
+    --border:#3a2f24;
+    --text:#dcc49b;
+    --muted:#9b8665;
+    --accent:#c98a5c;
+    --accent-soft:rgba(201,138,92,.16);
+    --accent-contrast:#1b130d;
+    --danger:#d97a62;
+    --shadow-sm:0 1px 3px rgba(0,0,0,.4);
+    --shadow:0 12px 36px rgba(0,0,0,.55);
   }
   *{box-sizing:border-box;}
   /* Any element's own `display` rule (flex, inline-flex, …) is author CSS
@@ -42,44 +66,35 @@
   html,body{
     margin:0; padding:0; height:100%;
     background:var(--bg); color:var(--text);
-    font-family:"Segoe UI","Tahoma","Geeza Pro",system-ui,-apple-system,sans-serif;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Arabic","Segoe UI","Noto Sans Arabic","Geeza Pro",Tahoma,system-ui,sans-serif;
     -webkit-text-size-adjust:100%;
+    -webkit-tap-highlight-color:transparent;
     overscroll-behavior:none;
   }
+  button{ font-family:inherit; }
+  ::selection{ background:rgba(169,103,63,.35); }
   #app{
     height:100vh; height:100dvh;
     display:flex; flex-direction:column;
     overflow:hidden;
     position:relative;
   }
-  /* On iPhones with a Dynamic Island/notch, the strip behind the status
-     bar (a translucent status-bar-style lets page content draw there)
-     shows whatever's immediately behind it — normally the light page
-     background, which reads as a pale, slightly hazy band against dark
-     content once night mode is on (worst with the toolbar hidden in
-     fullscreen, where nothing else covers that area). Darkening the page
-     background itself in night mode — not just the book pages inside
-     #viewer — is the only way to fix the color there, since that strip
-     isn't a normal element we can target directly. */
-  html.night-mode, html.night-mode body{ background:#14100c; }
-  html.night-mode #toolbar{ background:#1e1712; border-bottom-color:#3a2f24; }
 
   /* ---------- Toolbar ---------- */
   #toolbar{
     flex:0 0 auto;
-    display:flex; align-items:center; gap:8px;
-    padding:10px 12px;
-    padding-top:calc(10px + var(--safe-t));
+    display:flex; align-items:center; gap:4px;
+    padding:8px 10px;
+    padding-top:calc(8px + var(--safe-t));
     /* Physical left/right (not logical inline-start/end): this page is
        RTL, where "inline-start" is the physical right — using the logical
        properties here previously applied safe-area-inset-left to the
        wrong side, leaving content uncovered by the iPhone's Dynamic
        Island / notch in landscape. */
-    padding-left:calc(12px + var(--safe-l));
-    padding-right:calc(12px + var(--safe-r));
+    padding-left:calc(10px + var(--safe-l));
+    padding-right:calc(10px + var(--safe-r));
     background:var(--toolbar);
     border-bottom:1px solid var(--border);
-    box-shadow:var(--shadow);
     position:relative; z-index:20;
   }
   body.fullscreen-mode #toolbar{
@@ -88,6 +103,7 @@
        gap where it used to sit, wasting screen space (very noticeable
        in landscape on iPad/iPhone). */
     position:absolute; top:0; left:0; right:0;
+    box-shadow:var(--shadow);
     /* Scoped here, not on the base #toolbar rule: declaring a transform/
        opacity transition unconditionally makes Safari pre-promote the
        toolbar to its own GPU-composited layer at all times, which has
@@ -115,18 +131,24 @@
   #viewer.hide-scrollbar::-webkit-scrollbar{
     width:0; height:0;
   }
-  .brand{
-    font-weight:700; font-size:15px; color:var(--accent);
-    white-space:nowrap; display:none;
+  /* Reading-only controls make no sense before a book is open. */
+  body.no-book .reading-only{ display:none !important; }
+
+  /* Thin reading-progress line along the toolbar's bottom edge. */
+  #readProgress{
+    position:absolute; left:0; right:0; bottom:-1px; height:2px; pointer-events:none;
   }
-  @media(min-width:560px){ .brand{ display:inline-block; } }
+  #readProgressFill{
+    position:absolute; top:0; bottom:0; right:0; width:0;
+    background:var(--accent); border-radius:2px 0 0 2px;
+  }
 
   .tbtn{
-    appearance:none; border:1px solid var(--border); background:var(--panel);
-    color:var(--text); border-radius:10px; padding:9px 10px;
-    font-size:16px; line-height:1; cursor:pointer;
-    display:inline-flex; align-items:center; justify-content:center;
-    gap:6px; min-width:40px; min-height:40px;
+    appearance:none; border:none; background:transparent;
+    color:var(--text); border-radius:12px; padding:0;
+    width:40px; height:40px; flex:0 0 auto;
+    font-size:15px; line-height:1; cursor:pointer;
+    display:inline-flex; align-items:center; justify-content:center; gap:6px;
     touch-action:manipulation; user-select:none;
   }
   /* Toolbar icons are inline SVG, not emoji — Apple Color Emoji in
@@ -135,102 +157,167 @@
      at any size or pixel density. svg{display:block} just avoids the
      few stray px of baseline whitespace inline SVGs get by default. */
   .tbtn svg{ display:block; flex:0 0 auto; }
-  .tbtn:active{ background:var(--border); }
-  .tbtn.active{ background:var(--accent); color:var(--accent-contrast); border-color:var(--accent); }
-  .tbtn.small{ font-size:13px; padding:8px; min-width:36px; min-height:36px; }
-  .tbtn.accent{ background:var(--accent); color:var(--accent-contrast); border-color:var(--accent); }
+  .tbtn:active{ background:var(--soft); }
+  @media (hover:hover){ .tbtn:hover{ background:var(--soft); } }
+  .tbtn.active{ background:var(--accent); color:var(--accent-contrast); }
 
   #pageIndicator{
-    appearance:none; border:1px solid transparent; background:transparent;
-    font-size:13px; color:var(--muted); white-space:nowrap; min-width:92px; text-align:center;
-    font-variant-numeric: tabular-nums;
-    padding:8px 6px; border-radius:9px; cursor:pointer; touch-action:manipulation;
-    font-family:inherit;
+    appearance:none; border:none; background:transparent; color:var(--text);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px;
+    min-width:84px; height:40px; padding:0 8px; border-radius:12px;
+    cursor:pointer; touch-action:manipulation; font-variant-numeric:tabular-nums;
   }
-  #pageIndicator:active{ background:var(--border); }
-  .eta-badge{
-    font-size:11px; color:var(--muted); white-space:nowrap;
-    align-items:center; font-variant-numeric:tabular-nums;
-    margin-inline-start:-4px;
+  #pageIndicator:active{ background:var(--soft); }
+  @media (hover:hover){ #pageIndicator:hover{ background:var(--soft); } }
+  .pi-main{ font-size:14px; font-weight:600; white-space:nowrap; direction:ltr; }
+  .pi-sub{ font-size:10.5px; color:var(--muted); white-space:nowrap; }
+  .spacer{ flex:1 1 auto; min-width:4px; }
+  @media (max-width:360px){
+    #toolbar{ gap:0; padding-left:calc(4px + var(--safe-l)); padding-right:calc(4px + var(--safe-r)); }
+    .tbtn{ width:36px; }
+    #pageIndicator{ min-width:0; padding:0 4px; }
+    .pi-sub{ font-size:9.5px; }
+    .spacer{ min-width:0; }
   }
-  .eta-badge[hidden]{ display:none; }
-  .spacer{ flex:1 1 auto; }
+  #bookTitle{
+    display:none; font-size:14px; font-weight:600; color:var(--muted);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:40vw;
+  }
+  @media(min-width:720px){ #bookTitle{ display:block; } }
 
   /* ---------- Settings panel ---------- */
   #settingsPanel{
-    position:absolute; top:100%; left:calc(8px + var(--safe-l));
-    width:min(340px, calc(100vw - 16px - var(--safe-l)));
-    background:var(--panel); border:1px solid var(--border); border-radius:14px;
-    box-shadow:var(--shadow); padding:14px; margin-top:8px;
-    display:none; max-height:calc(100dvh - 90px); overflow-y:auto;
+    position:absolute; top:calc(100% + 8px);
+    left:calc(8px + var(--safe-l)); right:calc(8px + var(--safe-r));
+    background:var(--panel); border:1px solid var(--border); border-radius:20px;
+    box-shadow:var(--shadow); padding:16px;
+    display:none; max-height:calc(100dvh - 90px - var(--safe-t)); overflow-y:auto;
     z-index:30;
   }
-  #settingsPanel.open{ display:block; }
-  .field{ margin-bottom:16px; }
-  .field:last-child{ margin-bottom:0; }
-  .field label{ display:block; font-size:12.5px; color:var(--muted); margin-bottom:6px; font-weight:600; }
-  .field .row{ display:flex; align-items:center; gap:8px; }
-  .field input[type=range]{ width:100%; accent-color:var(--accent); height:34px; }
-  .field .val{ font-size:12px; color:var(--text); min-width:44px; text-align:center; font-variant-numeric:tabular-nums; }
+  @media(min-width:560px){ #settingsPanel{ right:auto; width:360px; } }
+  #settingsPanel.open{ display:block; animation:pop .16s ease-out; }
+  @keyframes pop{ from{ opacity:0; transform:translateY(-6px) scale(.98); } to{ opacity:1; transform:none; } }
+  .sp-group{ margin-bottom:18px; }
+  .sp-head{ display:flex; align-items:baseline; justify-content:space-between; margin-bottom:6px; }
+  .sp-label{ font-size:13px; font-weight:600; }
+  .sp-val{ font-size:12.5px; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .row{ display:flex; align-items:center; gap:10px; }
+  input[type=range]{ flex:1 1 auto; width:100%; accent-color:var(--accent); height:32px; margin:0; }
   .stepbtn{
-    appearance:none; border:1px solid var(--border); background:var(--bg);
-    color:var(--text); border-radius:9px; font-size:19px; font-weight:700; line-height:1;
-    width:38px; height:38px; flex:0 0 auto; cursor:pointer; touch-action:manipulation;
+    appearance:none; border:1px solid var(--border); background:var(--soft);
+    color:var(--text); border-radius:50%; font-size:18px; line-height:1;
+    width:34px; height:34px; flex:0 0 auto; cursor:pointer; touch-action:manipulation;
     display:inline-flex; align-items:center; justify-content:center; user-select:none;
   }
   .stepbtn:active{ background:var(--accent); color:var(--accent-contrast); border-color:var(--accent); }
-  .field input[type=number]{
-    width:100%; padding:9px 8px; border:1px solid var(--border); border-radius:8px;
-    font-size:14px; background:var(--bg); color:var(--text);
+
+  .sp-card{
+    background:var(--soft); border-radius:16px; padding:4px 14px; margin-bottom:14px;
   }
-  .field .hint{ font-size:11px; color:var(--muted); margin-top:4px; }
-  .btnrow{ display:flex; gap:8px; margin-top:8px; }
-  .btnrow .tbtn{ flex:1; font-size:13px; }
-  hr.sep{ border:none; border-top:1px solid var(--border); margin:14px 0; }
-  .switch-row{ display:flex; align-items:center; justify-content:space-between; }
-  .link-btn{
-    display:flex; align-items:center; justify-content:center; gap:8px;
-    padding:11px; border:1px solid var(--border); border-radius:10px;
-    background:var(--bg); color:var(--text); text-decoration:none;
-    font-size:14px; touch-action:manipulation; width:100%;
-    appearance:none; font-family:inherit; cursor:pointer;
+  .sp-line{
+    display:flex; align-items:center; gap:12px; min-height:52px;
   }
-  .link-btn:active{ background:var(--border); }
-  .link-btn:disabled{ opacity:.6; cursor:default; }
+  .sp-line + .sp-line{ border-top:1px solid var(--border); }
+  .sp-line .ic{ color:var(--accent); flex:0 0 auto; display:flex; }
+  .sp-line .grow{ flex:1 1 auto; min-width:0; }
+  .sp-line .t{ font-size:14.5px; }
+  .sp-line .s{ font-size:12px; color:var(--muted); margin-top:2px; line-height:1.5; }
+  .sp-sleep{ display:block; padding:12px 0; }
+  .sp-sleep .sp-line{ min-height:0; }
+  .chips{ display:flex; gap:8px; margin-top:10px; }
+  .chip{
+    flex:1 1 0; appearance:none; border:1px solid var(--border); background:var(--panel);
+    color:var(--text); border-radius:999px; padding:8px 0; font-size:13px; cursor:pointer;
+    touch-action:manipulation; font-variant-numeric:tabular-nums;
+  }
+  .chip.on{ background:var(--accent); color:var(--accent-contrast); border-color:var(--accent); }
+  #countdownBadge{
+    display:none; align-items:center; justify-content:space-between; gap:10px;
+    margin-top:10px; font-size:13px; color:var(--accent); font-variant-numeric:tabular-nums;
+  }
+  #countdownBadge.show{ display:flex; }
+  #countdownBadge button{
+    appearance:none; border:none; background:transparent; color:var(--muted);
+    font-size:13px; cursor:pointer; padding:4px 6px; text-decoration:underline;
+  }
   .switch{
-    position:relative; width:44px; height:26px; border-radius:20px; background:var(--border);
-    cursor:pointer; flex:0 0 auto; transition:background .2s;
+    position:relative; width:46px; height:28px; border-radius:20px; background:var(--border);
+    cursor:pointer; flex:0 0 auto; transition:background .2s; border:none; padding:0;
   }
   .switch.on{ background:var(--accent); }
   .switch::after{
-    content:""; position:absolute; top:3px; inset-inline-start:3px; width:20px; height:20px;
+    content:""; position:absolute; top:3px; inset-inline-start:3px; width:22px; height:22px;
     background:#fff; border-radius:50%; transition:inset-inline-start .2s; box-shadow:0 1px 3px rgba(0,0,0,.3);
   }
   .switch.on::after{ inset-inline-start:21px; }
-  #countdownBadge{
-    font-size:12px; color:var(--accent); margin-top:6px; font-variant-numeric:tabular-nums; display:none;
-  }
-  #countdownBadge.show{ display:block; }
 
-  /* ---------- Drop zone ---------- */
+  .sp-item{
+    appearance:none; width:100%; border:none; background:transparent; color:var(--text);
+    display:flex; align-items:center; gap:12px; text-align:start; padding:0; cursor:pointer;
+    touch-action:manipulation;
+  }
+  .sp-item .chev{ color:var(--muted); flex:0 0 auto; }
+  #buildInfo{ font-size:11px; color:var(--muted); text-align:center; margin-top:4px; }
+
+  /* ---------- Landing ---------- */
   #dropzone{
     flex:1 1 auto; display:flex; align-items:center; justify-content:center;
+    overflow-y:auto;
     padding-top:24px; padding-bottom:calc(24px + var(--safe-b));
-    padding-left:calc(24px + var(--safe-l)); padding-right:calc(24px + var(--safe-r));
+    padding-left:calc(20px + var(--safe-l)); padding-right:calc(20px + var(--safe-r));
     text-align:center;
   }
   #dropzone.hide{ display:none; }
   .dz-box{
-    border:2px dashed var(--border); border-radius:18px; padding:40px 24px; max-width:420px; width:100%;
-    background:var(--panel); box-shadow:var(--shadow);
+    width:100%; max-width:440px; padding:36px 24px 28px; border-radius:28px;
+    border:2px dashed transparent; transition:border-color .2s, background .2s;
   }
-  .dz-box h2{ margin:0 0 8px; font-size:18px; }
-  .dz-box p{ margin:0 0 18px; color:var(--muted); font-size:13.5px; line-height:1.6; }
-  .dz-box.dragover{ border-color:var(--accent); background:#fbf3ec; }
-  #openBtnBig{
-    background:var(--accent); color:#fff; border:none; border-radius:12px; padding:13px 22px;
-    font-size:15px; cursor:pointer; touch-action:manipulation;
+  .dz-box.dragover{ border-color:var(--accent); background:var(--accent-soft); }
+  .dz-logo{
+    width:76px; height:76px; margin:0 auto 18px; border-radius:24px;
+    background:var(--accent); color:var(--accent-contrast);
+    display:flex; align-items:center; justify-content:center; box-shadow:var(--shadow);
   }
+  .dz-box h1{ margin:0 0 8px; font-size:26px; letter-spacing:-.2px; }
+  .dz-box p{ margin:0 auto 26px; color:var(--muted); font-size:15px; line-height:1.7; max-width:320px; }
+  .btn-primary{
+    appearance:none; border:none; background:var(--accent); color:var(--accent-contrast);
+    border-radius:16px; padding:15px 28px; font-size:16px; font-weight:600; cursor:pointer;
+    touch-action:manipulation; display:inline-flex; align-items:center; gap:10px; box-shadow:var(--shadow-sm);
+  }
+  .btn-primary:active{ filter:brightness(.92); }
+  .dz-drop-hint{ display:none; font-size:12.5px; color:var(--muted); margin-top:14px; }
+  @media (hover:hover) and (pointer:fine){ .dz-drop-hint{ display:block; } }
+  #recentSection{ margin-top:34px; text-align:start; }
+  .section-title{ font-size:13px; font-weight:600; color:var(--muted); margin:0 4px 10px; }
+
+  /* ---------- Book list (library + landing) ---------- */
+  .book-list{ display:flex; flex-direction:column; gap:8px; }
+  .book-item{
+    display:flex; align-items:center; gap:12px;
+    background:var(--panel); border:1px solid var(--border); border-radius:16px; padding:12px;
+  }
+  .book-item.current{ border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
+  .book-open{
+    flex:1 1 auto; min-width:0; display:flex; align-items:center; gap:12px; text-align:start;
+    background:none; border:none; padding:0; cursor:pointer; color:inherit; touch-action:manipulation;
+  }
+  .book-cover{
+    width:40px; height:52px; flex:0 0 auto; border-radius:6px 10px 10px 6px;
+    background:var(--accent-soft); color:var(--accent);
+    display:flex; align-items:center; justify-content:center;
+  }
+  .book-info{ flex:1 1 auto; min-width:0; }
+  .book-name{ font-size:14.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .book-meta{ font-size:12px; color:var(--muted); margin-top:3px; }
+  .book-bar{ height:4px; border-radius:4px; background:var(--soft); margin-top:8px; overflow:hidden; position:relative; }
+  .book-bar span{ position:absolute; top:0; bottom:0; right:0; background:var(--accent); border-radius:4px; }
+  .icon-btn{
+    flex:0 0 auto; appearance:none; border:none; background:transparent; color:var(--muted);
+    border-radius:10px; width:38px; height:38px; cursor:pointer; touch-action:manipulation;
+    display:inline-flex; align-items:center; justify-content:center;
+  }
+  .icon-btn:active{ background:var(--soft); color:var(--danger); }
 
   /* ---------- Viewer ---------- */
   #viewer{
@@ -247,9 +334,9 @@
      dimming on an LCD), and pure black also isn't what the photophobia
      research below is optimizing for anyway. */
   #viewer.night{ background:#14100c; }
-  #pages{ display:flex; flex-direction:column; align-items:center; gap:8px; }
+  #pages{ display:flex; flex-direction:column; align-items:center; gap:10px; }
   .pwrap{
-    position:relative; background:#fff; box-shadow:0 1px 8px rgba(0,0,0,.15);
+    position:relative; background:#fff; box-shadow:0 1px 3px rgba(40,30,15,.10), 0 6px 18px rgba(40,30,15,.06);
     flex:0 0 auto;
   }
   /* The PDF canvas is transparent wherever the page has no ink (pdf.js
@@ -277,54 +364,39 @@
   #viewer.night .pwrap canvas{ filter:invert(0.83) sepia(0.387) saturate(2.311) brightness(0.792) contrast(1.13); }
   .pnum{
     position:absolute; bottom:6px; inset-inline-end:8px; font-size:10px; color:#fff;
-    background:rgba(0,0,0,.45); padding:2px 6px; border-radius:6px; pointer-events:none;
+    background:rgba(0,0,0,.4); padding:2px 7px; border-radius:999px; pointer-events:none;
+    font-variant-numeric:tabular-nums;
   }
   .pwrap.loading::before{
     content:""; position:absolute; inset:0; background:
-      repeating-linear-gradient(45deg, rgba(0,0,0,.03) 0 10px, rgba(0,0,0,.06) 10px 20px);
+      repeating-linear-gradient(45deg, rgba(0,0,0,.025) 0 10px, rgba(0,0,0,.05) 10px 20px);
   }
 
   /* ---------- Toast ---------- */
   #toast{
-    position:fixed; bottom:calc(20px + var(--safe-b)); left:50%; transform:translateX(-50%) translateY(20px);
-    background:#242119; color:#fff; padding:10px 18px; border-radius:10px; font-size:13px;
-    opacity:0; transition:opacity .25s, transform .25s; pointer-events:none; z-index:50; max-width:88vw; text-align:center;
+    position:fixed; bottom:calc(24px + var(--safe-b)); left:50%; transform:translateX(-50%) translateY(16px);
+    background:#2a241c; color:#f6efe2; padding:11px 18px; border-radius:999px; font-size:13.5px;
+    opacity:0; transition:opacity .22s, transform .22s; pointer-events:none; z-index:70;
+    max-width:min(88vw, 460px); text-align:center; box-shadow:var(--shadow); line-height:1.5;
   }
+  html.night-mode #toast{ background:#3a2f24; color:#ecd9b6; }
   #toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
 
   #updateBanner{
     position:fixed; left:12px; right:12px; bottom:calc(14px + var(--safe-b));
-    z-index:55; background:var(--accent); color:#fff;
-    border-radius:12px; padding:10px 12px;
+    max-width:480px; margin:0 auto;
+    z-index:55; background:var(--accent); color:var(--accent-contrast);
+    border-radius:16px; padding:10px 12px;
     display:flex; align-items:center; gap:10px; box-shadow:var(--shadow);
-    font-size:13px;
+    font-size:13.5px;
   }
-  #updateBanner[hidden]{ display:none; }
   #updateBanner span{ flex:1 1 auto; }
   #updateBanner button{
-    appearance:none; border:1px solid rgba(255,255,255,.6); background:transparent;
-    color:#fff; border-radius:9px; padding:7px 12px; font-size:13px; cursor:pointer;
+    appearance:none; border:1px solid currentColor; background:transparent;
+    color:inherit; border-radius:10px; padding:7px 12px; font-size:13px; cursor:pointer;
     touch-action:manipulation; flex:0 0 auto;
   }
-  #updateBanner button:active{ background:rgba(255,255,255,.2); }
-  #updateDismissBtn{ padding:7px 9px !important; }
-
-  /* ---------- Minimized EPUB conversion progress ---------- */
-  #epubFloatingProgress{
-    position:fixed; left:12px; right:12px; bottom:calc(14px + var(--safe-b));
-    z-index:56; background:var(--accent); color:#fff;
-    border-radius:12px; padding:10px 12px;
-    display:flex; align-items:center; gap:8px; box-shadow:var(--shadow);
-    font-size:13px; cursor:pointer; touch-action:manipulation;
-  }
-  #epubFloatingProgress[hidden]{ display:none; }
-  #epubFloatingProgress span{ flex:1 1 auto; text-align:start; }
-  #epubFloatingProgress button{
-    appearance:none; border:1px solid rgba(255,255,255,.6); background:transparent;
-    color:#fff; border-radius:9px; padding:7px 10px; font-size:13px; cursor:pointer;
-    touch-action:manipulation; flex:0 0 auto;
-  }
-  #epubFloatingProgress button:active{ background:rgba(255,255,255,.2); }
+  #updateDismissBtn{ padding:7px 9px !important; border-color:transparent !important; }
 
   /* ---------- Sleep-timer dim screen ---------- */
   .sleep-dim{
@@ -332,61 +404,57 @@
     display:flex; align-items:center; justify-content:center;
     cursor:pointer; touch-action:manipulation;
   }
-  .sleep-dim[hidden]{ display:none; }
   .sleep-dim-msg{
     color:#3a3a3a; font-size:14px; text-align:center; line-height:2;
     user-select:none;
   }
   .sleep-dim-hint{ font-size:11px; color:#2a2a2a; }
 
-  /* ---------- Go-to-page modal ---------- */
+  /* ---------- Modals ---------- */
   .modal-overlay{
-    position:fixed; inset:0; background:rgba(20,17,10,.55);
+    position:fixed; inset:0; background:rgba(25,18,10,.5);
     display:none; align-items:center; justify-content:center; z-index:60;
-    padding:20px;
+    padding:20px; padding-top:calc(20px + var(--safe-t)); padding-bottom:calc(20px + var(--safe-b));
   }
-  .modal-overlay.open{ display:flex; }
+  .modal-overlay.open{ display:flex; animation:fade .16s ease-out; }
+  @keyframes fade{ from{ opacity:0; } to{ opacity:1; } }
   .modal-card{
-    background:var(--panel); border-radius:16px; padding:20px;
-    width:min(300px, 100%); box-shadow:var(--shadow);
+    background:var(--panel); border-radius:24px; padding:22px;
+    width:min(340px, 100%); box-shadow:var(--shadow);
+    max-height:100%; overflow-y:auto;
   }
-  .modal-card h3{ margin:0 0 14px; font-size:16px; text-align:center; }
-  .modal-card input[type=number]{
-    width:100%; padding:13px 10px; border:1px solid var(--border); border-radius:10px;
-    font-size:19px; text-align:center; background:var(--bg); color:var(--text);
-    font-variant-numeric:tabular-nums;
+  .modal-overlay.open .modal-card{ animation:pop .18s ease-out; }
+  .modal-card h3{ margin:0 0 6px; font-size:18px; text-align:center; }
+  .modal-card input[type=text]{
+    width:100%; padding:14px 10px; border:1px solid var(--border); border-radius:14px;
+    font-size:22px; text-align:center; background:var(--soft); color:var(--text);
+    font-variant-numeric:tabular-nums; font-family:inherit; margin-top:10px;
   }
-  .modal-hint{ font-size:12px; color:var(--muted); margin-top:8px; text-align:center; }
-  .modal-card .btnrow{ margin-top:16px; }
-  .modal-card .btnrow .tbtn{ font-size:14px; padding:11px; }
+  .modal-card input[type=text]:focus{ outline:2px solid var(--accent); outline-offset:0; }
+  .modal-hint{ font-size:13px; color:var(--muted); margin-top:8px; text-align:center; line-height:1.6; }
+  .btnrow{ display:flex; gap:10px; margin-top:18px; }
+  .btn{
+    flex:1 1 0; appearance:none; border:1px solid var(--border); background:var(--panel);
+    color:var(--text); border-radius:14px; padding:12px; font-size:15px; cursor:pointer;
+    touch-action:manipulation; min-height:46px;
+  }
+  .btn:active{ background:var(--soft); }
+  .btn.accent{ background:var(--accent); border-color:var(--accent); color:var(--accent-contrast); font-weight:600; }
+  .btn.accent:active{ filter:brightness(.92); }
+  .btn.danger{ background:var(--danger); border-color:var(--danger); color:#fff; font-weight:600; }
+  .btn.wide{ width:100%; flex:none; display:flex; align-items:center; justify-content:center; gap:8px; }
 
-  /* ---------- Saved-books library modal ---------- */
-  .modal-card.library-card{ width:min(380px, 100%); max-height:80vh; display:flex; flex-direction:column; }
-  .library-list{ overflow-y:auto; max-height:50vh; display:flex; flex-direction:column; gap:8px; }
-  .library-item{
-    display:flex; align-items:center; gap:8px;
-    border:1px solid var(--border); border-radius:10px; padding:10px;
+  .modal-card.list-card{ width:min(440px, 100%); display:flex; flex-direction:column; }
+  .modal-card.list-card .book-list{ overflow-y:auto; margin-top:14px; min-height:0; }
+  .resume-page{
+    font-size:44px; font-weight:700; color:var(--accent); text-align:center;
+    margin:14px 0 2px; font-variant-numeric:tabular-nums;
   }
-  .library-item.current{ border-color:var(--accent); background:var(--bg); }
-  .library-item-btn{
-    flex:1 1 auto; min-width:0; text-align:start; background:none; border:none;
-    padding:0; cursor:pointer; color:inherit; font-family:inherit; touch-action:manipulation;
-  }
-  .library-item-name{
-    font-size:14px; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
-  }
-  .library-item-meta{ font-size:11.5px; color:var(--muted); margin-top:2px; }
-  .library-delete-btn{
-    flex:0 0 auto; appearance:none; border:1px solid var(--border); background:var(--bg);
-    border-radius:9px; font-size:16px; width:36px; height:36px; cursor:pointer;
-    touch-action:manipulation; display:inline-flex; align-items:center; justify-content:center;
-  }
-  .library-delete-btn:active{ background:var(--border); }
 
   /* ---------- Quote selection / composer / list ---------- */
   /* Full-screen (not the small centered card other modals use) — needs
-     room to show a whole page image plus the invisible selectable text
-     layer drawn over it. */
+     room to show a whole page image plus our own selection highlight
+     drawn over it. */
   .quote-select-overlay{ padding:0; align-items:stretch; }
   .quote-select-card{
     background:var(--bg); width:100%; height:100%;
@@ -395,13 +463,13 @@
     padding-left:calc(14px + var(--safe-l)); padding-right:calc(14px + var(--safe-r));
   }
   .quote-select-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; }
-  .quote-select-head h3{ margin:0; font-size:16px; }
-  .quote-select-hint{ font-size:12.5px; color:var(--muted); margin:8px 0 12px; text-align:center; }
+  .quote-select-head h3{ margin:0; font-size:17px; }
+  .quote-select-hint{ font-size:13px; color:var(--muted); margin:8px 0 12px; text-align:center; }
   /* The whole page is scaled to fit here at once (never scrolled), so
      scrolling the scroll-less container never fights the drag gesture
      that selects text. */
   .quote-select-scroll{
-    flex:1 1 auto; overflow:hidden; border:1px solid var(--border); border-radius:10px;
+    flex:1 1 auto; overflow:hidden; border:1px solid var(--border); border-radius:14px;
     background:#fff; display:flex; align-items:center; justify-content:center;
   }
   /* touch-action:none hands every drag on the page to our own pointer
@@ -430,205 +498,131 @@
     content:""; position:absolute; right:50%; top:100%; width:2px;
     height:var(--stem-h, 20px); background:var(--accent); transform:translateX(50%);
   }
-  .quote-handle[hidden]{ display:none; }
   .quote-select-actions{ display:flex; gap:8px; margin-top:12px; }
-  .quote-select-actions .tbtn{ flex:1; font-size:14px; padding:12px; }
-  .quote-select-actions[hidden]{ display:none; }
 
-  .quote-compose-card{ width:min(420px, 100%); }
-  .quote-field-label{ display:block; font-size:12px; color:var(--muted); margin:12px 0 4px; font-weight:600; }
-  .quote-field-label:first-of-type{ margin-top:4px; }
+  .quote-compose-card{ width:min(440px, 100%); }
+  .quote-field-label{ display:block; font-size:12.5px; color:var(--muted); margin:14px 0 6px; font-weight:600; }
   .quote-textarea{
-    width:100%; padding:10px; border:1px solid var(--border); border-radius:10px;
-    font-size:14.5px; font-family:inherit; background:var(--bg); color:var(--text);
-    resize:vertical; line-height:1.6;
+    width:100%; padding:12px; border:1px solid var(--border); border-radius:14px;
+    font-size:15px; font-family:inherit; background:var(--soft); color:var(--text);
+    resize:vertical; line-height:1.7;
   }
+  .quote-textarea:focus{ outline:2px solid var(--accent); outline-offset:0; }
 
   .quote-item{
-    display:flex; flex-direction:column; gap:6px;
-    border:1px solid var(--border); border-radius:10px; padding:10px;
+    background:var(--panel); border:1px solid var(--border); border-radius:16px; padding:14px;
+    border-inline-start:4px solid var(--accent);
   }
-  .quote-item-text{ font-size:14px; color:var(--text); line-height:1.6; white-space:pre-wrap; }
-  .quote-item-comment{ font-size:12.5px; color:var(--accent); line-height:1.5; }
-  .quote-item-meta{ font-size:11px; color:var(--muted); }
-  .quote-item-actions{ display:flex; gap:6px; margin-top:2px; }
+  .quote-item-text{ font-size:15px; line-height:1.8; white-space:pre-wrap; }
+  .quote-item-comment{
+    font-size:13px; color:var(--text); line-height:1.6; margin-top:10px;
+    background:var(--soft); border-radius:10px; padding:8px 10px;
+  }
+  .quote-item-meta{ font-size:12px; color:var(--muted); margin-top:10px; }
+  .quote-item-actions{ display:flex; gap:6px; margin-top:10px; }
   .quote-item-actions button{
-    flex:1; appearance:none; border:1px solid var(--border); background:var(--bg); color:var(--text);
-    border-radius:8px; padding:7px; font-size:12px; cursor:pointer; touch-action:manipulation;
+    flex:1; appearance:none; border:1px solid var(--border); background:transparent; color:var(--text);
+    border-radius:10px; padding:8px; font-size:12.5px; cursor:pointer; touch-action:manipulation;
   }
-  .quote-item-actions button:active{ background:var(--border); }
-
-  /* ---------- EPUB export: page-range form + crop-region selector ---------- */
-  .epub-cropbox{
-    position:absolute; border:2px solid var(--accent); background:rgba(169,103,63,.18);
-    pointer-events:none;
-  }
-  .epub-cropbox[hidden]{ display:none; }
-  .epub-preview-nav{
-    display:flex; align-items:center; justify-content:center; gap:10px;
-    margin-bottom:10px; font-size:12.5px; color:var(--muted);
-    font-variant-numeric:tabular-nums;
-  }
-  .epub-preview-nav[hidden]{ display:none; }
-  .epub-preview-nav .tbtn:disabled{ opacity:.4; }
-
-  /* ---------- EPUB reader ---------- */
-  .epub-reader-overlay{ padding:0; align-items:stretch; }
-  .epub-reader-card{
-    background:var(--bg); width:100%; height:100%;
-    display:flex; flex-direction:column;
-    padding-top:var(--safe-t); padding-bottom:var(--safe-b);
-    padding-left:var(--safe-l); padding-right:var(--safe-r);
-  }
-  .epub-reader-head{
-    flex:0 0 auto; display:flex; align-items:center; gap:10px;
-    padding:10px 12px; border-bottom:1px solid var(--border); background:var(--panel);
-  }
-  .epub-reader-title{
-    flex:1 1 auto; min-width:0; font-size:14px; font-weight:600;
-    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:center;
-  }
-  .epub-reader-settings{
-    flex:0 0 auto; padding:14px 16px; border-bottom:1px solid var(--border); background:var(--panel);
-  }
-  .epub-reader-settings[hidden]{ display:none; }
-  .epub-reader-search{
-    flex:0 0 auto; padding:10px 12px; border-bottom:1px solid var(--border); background:var(--panel);
-  }
-  .epub-reader-search[hidden]{ display:none; }
-  .epub-reader-search input[type=search]{
-    flex:1 1 auto; min-width:0; padding:9px 10px; border:1px solid var(--border); border-radius:8px;
-    font-size:14px; background:var(--bg); color:var(--text);
-  }
-  .epub-search-count{
-    flex:0 0 auto; font-size:12px; color:var(--muted); min-width:40px;
-    text-align:center; font-variant-numeric:tabular-nums;
-  }
-  .epub-search-mark{ background:rgba(250,204,21,.45); color:inherit; border-radius:2px; }
-  .epub-search-mark.current{ background:#f5a524; color:#1a1408; }
-  .epub-reader-scroll{
-    flex:1 1 auto; overflow-y:auto; -webkit-overflow-scrolling:touch;
-    background:var(--epub-bg, #f2f1ec);
-  }
-  .epub-reader-content{
-    max-width:680px; margin:0 auto;
-    padding:24px calc(18px + var(--safe-r)) 24px calc(18px + var(--safe-l));
-    font-size:var(--epub-size, 20px); color:var(--epub-color, #26241f);
-    line-height:1.9; direction:rtl;
-  }
-  .epub-reader-content p{ margin:0 0 1em; text-align:justify; }
-  .epub-reader-content h1, .epub-reader-content h2, .epub-reader-content h3,
-  .epub-reader-content h4, .epub-reader-content h5, .epub-reader-content h6{
-    margin:1.2em 0 .6em; line-height:1.4;
-  }
-  .epub-reader-content blockquote{ margin:0 0 1em; padding-inline-start:1em; border-inline-start:3px solid var(--border); }
-  .epub-chapter-sep{ border:none; border-top:1px dashed var(--border); margin:2em 0; }
+  .quote-item-actions button:active{ background:var(--soft); }
 
   input[type=file]{ display:none; }
 </style>
 </head>
-<body>
+<body class="no-book">
 <div id="app">
 
   <div id="toolbar">
-    <button class="tbtn" id="openBtn" title="فتح ملف PDF"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg></button>
-    <button type="button" id="pageIndicator" title="الانتقال إلى صفحة">—</button>
-    <span id="etaBadge" class="eta-badge" hidden></span>
+    <button class="tbtn" id="openBtn" title="مكتبتي" aria-label="مكتبتي"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5z"/></svg></button>
+    <button type="button" id="pageIndicator" class="reading-only" title="الانتقال إلى صفحة"><span class="pi-main" id="piMain">—</span><span class="pi-sub" id="piSub" hidden></span></button>
     <div class="spacer"></div>
-    <span class="brand">القارئ المريح</span>
+    <span id="bookTitle" class="reading-only"></span>
     <div class="spacer"></div>
-    <button class="tbtn" id="playBtn" title="تمرير تلقائي"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M6 4l14 8-14 8V4z"/></svg></button>
-    <button class="tbtn" id="fsBtn" title="ملء الشاشة"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
-    <button class="tbtn" id="quoteBtn" title="اقتباس نص"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M9.5 7C6.5 7 4.5 9.2 4.5 12.3c0 2.6 1.7 4.4 4 4.4.2 0 .4 0 .6-.1-.3 1.2-1.2 2.1-2.6 2.6l.6 1.3c2.6-.8 4.4-2.8 4.4-5.7V11c0-2.3-1-4-2-4zm9 0c-3 0-5 2.2-5 5.3 0 2.6 1.7 4.4 4 4.4.2 0 .4 0 .6-.1-.3 1.2-1.2 2.1-2.6 2.6l.6 1.3c2.6-.8 4.4-2.8 4.4-5.7V11c0-2.3-1-4-2-4z"/></svg></button>
-    <button class="tbtn" id="settingsBtn" title="الإعدادات"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    <button class="tbtn reading-only" id="quoteBtn" title="اقتباس نص" aria-label="اقتباس نص"><svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor"><path d="M9.5 7C6.5 7 4.5 9.2 4.5 12.3c0 2.6 1.7 4.4 4 4.4.2 0 .4 0 .6-.1-.3 1.2-1.2 2.1-2.6 2.6l.6 1.3c2.6-.8 4.4-2.8 4.4-5.7V11c0-2.3-1-4-2-4zm9 0c-3 0-5 2.2-5 5.3 0 2.6 1.7 4.4 4 4.4.2 0 .4 0 .6-.1-.3 1.2-1.2 2.1-2.6 2.6l.6 1.3c2.6-.8 4.4-2.8 4.4-5.7V11c0-2.3-1-4-2-4z"/></svg></button>
+    <button class="tbtn reading-only" id="fsBtn" title="ملء الشاشة" aria-label="ملء الشاشة"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+    <button class="tbtn reading-only" id="playBtn" title="تمرير تلقائي" aria-label="تمرير تلقائي"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg></button>
+    <button class="tbtn" id="settingsBtn" title="الإعدادات" aria-label="الإعدادات"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    <div id="readProgress" class="reading-only"><span id="readProgressFill"></span></div>
 
     <div id="settingsPanel">
-      <div class="field">
-        <label>حجم الصفحة</label>
+      <div class="sp-group reading-only">
+        <div class="sp-head"><span class="sp-label">حجم الصفحة</span><span class="sp-val" id="zoomHint">100%</span></div>
         <div class="row">
           <button class="stepbtn" id="zoomMinus" type="button" title="تصغير">−</button>
-          <input type="range" id="zoomRange" min="1" max="130" step="1" value="100">
-          <button class="stepbtn" id="zoomPlus" type="button" title="تكبير">＋</button>
+          <input type="range" id="zoomRange" min="1" max="130" step="1" value="100" aria-label="حجم الصفحة">
+          <button class="stepbtn" id="zoomPlus" type="button" title="تكبير">+</button>
         </div>
-        <div class="hint" id="zoomHint">100% — الصفحة بعرض الشاشة كاملًا</div>
       </div>
 
-      <div class="field">
-        <label>سرعة التمرير التلقائي</label>
+      <div class="sp-group reading-only">
+        <div class="sp-head"><span class="sp-label">سرعة التمرير التلقائي</span><span class="sp-val" id="speedHint">7</span></div>
         <div class="row">
           <button class="stepbtn" id="speedMinus" type="button" title="أبطأ">−</button>
-          <input type="range" id="speedRange" min="1" max="20" step="1" value="7">
-          <button class="stepbtn" id="speedPlus" type="button" title="أسرع">＋</button>
-        </div>
-        <div class="hint" id="speedHint">السرعة: 25</div>
-      </div>
-
-      <hr class="sep">
-
-      <div class="field">
-        <div class="switch-row">
-          <label style="margin:0;">الوضع الليلي</label>
-          <div class="switch" id="nightSwitch"></div>
+          <input type="range" id="speedRange" min="1" max="20" step="1" value="7" aria-label="سرعة التمرير التلقائي">
+          <button class="stepbtn" id="speedPlus" type="button" title="أسرع">+</button>
         </div>
       </div>
 
-      <hr class="sep">
-
-      <div class="field">
-        <label>مؤقت النوم (توقف تلقائي بعد X دقيقة)</label>
-        <div class="row">
-          <input type="text" id="sleepMinutes" inputmode="numeric" pattern="[0-9٠-٩]*" value="30">
-          <button class="tbtn small" id="sleepStartBtn">ابدأ</button>
-          <button class="tbtn small" id="sleepCancelBtn">إلغاء</button>
+      <div class="sp-card">
+        <div class="sp-line">
+          <span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span>
+          <div class="grow"><div class="t">الوضع الليلي</div><div class="s">ألوان دافئة هادئة للقراءة في الظلام</div></div>
+          <button type="button" class="switch" id="nightSwitch" role="switch" aria-checked="false" aria-label="الوضع الليلي"></button>
         </div>
-        <div id="countdownBadge">متبقٍ: <span id="countdownText">00:00</span></div>
+        <div class="sp-sleep reading-only">
+          <div class="sp-line">
+            <span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg></span>
+            <div class="grow"><div class="t">مؤقت النوم</div><div class="s">يوقف التمرير ويطفئ الشاشة بعد مدة</div></div>
+          </div>
+          <div class="chips" id="sleepChips">
+            <button type="button" class="chip" data-min="15">15 د</button>
+            <button type="button" class="chip" data-min="30">30 د</button>
+            <button type="button" class="chip" data-min="45">45 د</button>
+            <button type="button" class="chip" data-min="60">60 د</button>
+          </div>
+          <div id="countdownBadge"><span>يتوقف بعد <b id="countdownText">00:00</b></span><button type="button" id="sleepCancelBtn">إلغاء المؤقت</button></div>
+        </div>
       </div>
 
-      <hr class="sep">
-
-      <div class="field">
-        <button class="link-btn" id="exportBtn" type="button">📤 تصدير الكتاب بنفس المؤثرات الحالية</button>
-        <div class="hint" id="exportHint" style="text-align:center;">ملف PDF جديد بألوان الوضع الحالي (الليلي)؛ يصبح صورًا فقط، بلا نص قابل للتحديد</div>
+      <div class="sp-card">
+        <div class="sp-line">
+          <button type="button" class="sp-item reading-only" id="shareBtn">
+            <span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="13" height="9" rx="1.5"/><path d="M5 17h7"/><rect x="17" y="8" width="5" height="12" rx="1.2"/><path d="M19.5 17.5h0"/></svg></span>
+            <span class="grow"><span class="t" style="display:block;">متابعة القراءة على جهاز آخر</span><span class="s" style="display:block;">رابط واحد يفتح الكتاب على نفس صفحتك</span></span>
+            <svg class="chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+          </button>
+        </div>
+        <div class="sp-line">
+          <button type="button" class="sp-item" id="quotesBtn">
+            <span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M9.5 7C6.5 7 4.5 9.2 4.5 12.3c0 2.6 1.7 4.4 4 4.4.2 0 .4 0 .6-.1-.3 1.2-1.2 2.1-2.6 2.6l.6 1.3c2.6-.8 4.4-2.8 4.4-5.7V11c0-2.3-1-4-2-4zm9 0c-3 0-5 2.2-5 5.3 0 2.6 1.7 4.4 4 4.4.2 0 .4 0 .6-.1-.3 1.2-1.2 2.1-2.6 2.6l.6 1.3c2.6-.8 4.4-2.8 4.4-5.7V11c0-2.3-1-4-2-4z"/></svg></span>
+            <span class="grow t">الاقتباسات المحفوظة</span>
+            <svg class="chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+          </button>
+        </div>
+        <div class="sp-line">
+          <button type="button" class="sp-item" id="libraryBtn">
+            <span class="ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5z"/></svg></span>
+            <span class="grow t">مكتبتي</span>
+            <svg class="chev" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+          </button>
+        </div>
       </div>
 
-      <hr class="sep">
-
-      <div class="field">
-        <button class="link-btn" id="epubBtn" type="button">📖 تحويل إلى EPUB (كتاب إلكتروني)</button>
-        <div class="hint" style="text-align:center;">نص حقيقي بخط وخلفية قابلين للتعديل في أي تطبيق قراءة (كيندل مثلًا)؛ يحتاج تحديد نطاق الصفحات ومنطقة النص، وقد يحتوي بعض الأخطاء لأنه يعتمد على OCR</div>
-      </div>
-
-      <hr class="sep">
-
-      <div class="field">
-        <button class="link-btn" id="epubLibraryBtn" type="button">📘 قراءة ملف EPUB</button>
-        <div class="hint" style="text-align:center;">افتح أي ملف EPUB (مثل الذي حوّلته هنا، أو أي كتاب إلكتروني آخر) واقرأه بخط ولون نص وخلفية تضبطها بنفسك</div>
-      </div>
-
-      <hr class="sep">
-
-      <div class="field">
-        <button class="link-btn" id="libraryBtn" type="button">📚 الكتب المحفوظة</button>
-        <div class="hint" style="text-align:center;">كل الكتب التي رفعتها محفوظة على هذا الجهاز؛ افتح أو احذف أي منها</div>
-      </div>
-
-      <hr class="sep">
-
-      <div class="field">
-        <button class="link-btn" id="quotesBtn" type="button">📝 الاقتباسات المحفوظة</button>
-        <div class="hint" style="text-align:center;">اضغط زر الاقتباس (") أعلى الشاشة لتحديد نص من أي صفحة وحفظه هنا</div>
-      </div>
-
-      <hr class="sep">
-      <div class="hint" id="buildInfo" style="text-align:center;"></div>
+      <div id="buildInfo"></div>
     </div>
   </div>
 
   <div id="dropzone" class="hide">
     <div class="dz-box" id="dzBox">
-      <h2>📖 القارئ المريح</h2>
-      <p>اختر كتاب PDF لبدء القراءة بتمرير عمودي فقط. الصفحات تُحمَّل عند الحاجة فقط أثناء التمرير، وليس دفعة واحدة. سيبقى الكتاب محفوظًا في هذا الجهاز ليفتح تلقائيًا في المرة القادمة.</p>
-      <button id="openBtnBig">اختر ملف PDF</button>
+      <div class="dz-logo"><svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.5c2.7-1.3 6-1.3 10 1v14c-4-2.3-7.3-2.3-10-1v-14z"/><path d="M22 5.5c-2.7-1.3-6-1.3-10 1v14c4-2.3 7.3-2.3 10-1v-14z"/></svg></div>
+      <h1>القارئ المريح</h1>
+      <p>اقرأ كتبك بتمرير هادئ، وتمرير تلقائي، ووضع ليلي مريح للعين.</p>
+      <button id="openBtnBig" class="btn-primary" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>اختر كتاب PDF</button>
+      <div class="dz-drop-hint">أو اسحب الملف وأفلته هنا</div>
+      <div id="recentSection" hidden>
+        <div class="section-title">تابع القراءة</div>
+        <div class="book-list" id="recentList"></div>
+      </div>
     </div>
   </div>
 
@@ -637,18 +631,12 @@
   </div>
 
   <input type="file" id="fileInput" accept="application/pdf,.pdf">
-  <div id="toast"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
 
-  <div id="updateBanner" class="update-banner" hidden>
-    <span>يوجد تحديث جديد للصفحة</span>
+  <div id="updateBanner" hidden>
+    <span>يوجد إصدار أحدث من القارئ</span>
     <button id="updateNowBtn" type="button">تحديث الآن</button>
     <button id="updateDismissBtn" type="button" aria-label="إغلاق">✕</button>
-  </div>
-
-  <div id="epubFloatingProgress" hidden>
-    <span id="epubFloatingProgressText">⏳ جارٍ التحويل…</span>
-    <button id="epubFloatingReopenBtn" type="button">عرض</button>
-    <button id="epubFloatingStopBtn" type="button" aria-label="إيقاف">✕</button>
   </div>
 
   <div id="sleepDimOverlay" class="sleep-dim" hidden>
@@ -656,12 +644,13 @@
   </div>
 
   <div id="libraryOverlay" class="modal-overlay">
-    <div class="modal-card library-card">
-      <h3>📚 الكتب المحفوظة</h3>
-      <div class="library-list" id="libraryList"></div>
-      <div class="modal-hint" id="libraryEmptyHint" hidden>لا توجد كتب محفوظة بعد</div>
+    <div class="modal-card list-card">
+      <h3>مكتبتي</h3>
+      <button class="btn accent wide" id="addBookBtn" type="button" style="margin-top:12px;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>إضافة كتاب PDF</button>
+      <div class="book-list" id="libraryList"></div>
+      <div class="modal-hint" id="libraryEmptyHint" hidden>لا توجد كتب بعد — أضف أول كتاب ليُحفظ هنا على هذا الجهاز</div>
       <div class="btnrow">
-        <button class="tbtn" id="libraryCloseBtn" type="button">إغلاق</button>
+        <button class="btn" id="libraryCloseBtn" type="button">إغلاق</button>
       </div>
     </div>
   </div>
@@ -671,8 +660,8 @@
       <h3>حذف الكتاب؟</h3>
       <div class="modal-hint" id="deleteHint"></div>
       <div class="btnrow">
-        <button class="tbtn" id="deleteCancelBtn" type="button">إلغاء</button>
-        <button class="tbtn accent" id="deleteConfirmBtn" type="button">حذف</button>
+        <button class="btn" id="deleteCancelBtn" type="button">إلغاء</button>
+        <button class="btn danger" id="deleteConfirmBtn" type="button">حذف</button>
       </div>
     </div>
   </div>
@@ -680,11 +669,25 @@
   <div id="gotoOverlay" class="modal-overlay">
     <div class="modal-card">
       <h3>الانتقال إلى صفحة</h3>
-      <input type="text" id="gotoInput" inputmode="numeric" pattern="[0-9٠-٩]*" value="1">
+      <input type="text" id="gotoInput" inputmode="numeric" pattern="[0-9٠-٩]*" value="1" aria-label="رقم الصفحة">
       <div class="modal-hint" id="gotoHint"></div>
       <div class="btnrow">
-        <button class="tbtn" id="gotoCancelBtn" type="button">إلغاء</button>
-        <button class="tbtn accent" id="gotoConfirmBtn" type="button">انتقال</button>
+        <button class="btn" id="gotoCancelBtn" type="button">إلغاء</button>
+        <button class="btn accent" id="gotoConfirmBtn" type="button">انتقال</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="resumeOverlay" class="modal-overlay">
+    <div class="modal-card">
+      <h3>متابعة القراءة</h3>
+      <div class="modal-hint" id="resumeBookName"></div>
+      <div class="resume-page" id="resumePage"></div>
+      <div class="modal-hint" id="resumePageOf"></div>
+      <div class="modal-hint" id="resumeHint">هذا الكتاب غير محفوظ في هذا المتصفح بعد. افتح نفس ملف PDF هنا، وسينتقل القارئ إلى هذه الصفحة تلقائيًا.</div>
+      <div class="btnrow">
+        <button class="btn" id="resumeLaterBtn" type="button">لاحقًا</button>
+        <button class="btn accent" id="resumeOpenBtn" type="button">فتح الملف</button>
       </div>
     </div>
   </div>
@@ -693,7 +696,7 @@
     <div class="quote-select-card">
       <div class="quote-select-head">
         <h3>تحديد نص للاقتباس</h3>
-        <button class="tbtn small" id="quoteSelectCancelBtn" type="button">إلغاء</button>
+        <button class="btn" id="quoteSelectCancelBtn" type="button" style="flex:none;min-height:0;padding:8px 16px;">إلغاء</button>
       </div>
       <div class="quote-select-hint" id="quoteSelectHint">جارٍ تجهيز الصفحة…</div>
       <div class="quote-select-scroll" id="quoteSelectScroll">
@@ -704,7 +707,7 @@
         </div>
       </div>
       <div class="quote-select-actions" id="quoteSelectActions" hidden>
-        <button class="tbtn accent" id="quoteSelectConfirmBtn" type="button">اقتباس المحدد ◀</button>
+        <button class="btn accent" id="quoteSelectConfirmBtn" type="button">اقتباس النص المحدد</button>
       </div>
     </div>
   </div>
@@ -716,21 +719,21 @@
       <label class="quote-field-label" for="quoteTextInput">النص</label>
       <textarea id="quoteTextInput" class="quote-textarea" rows="4"></textarea>
       <label class="quote-field-label" for="quoteCommentInput">تعليقك (اختياري)</label>
-      <textarea id="quoteCommentInput" class="quote-textarea" rows="2" placeholder="أضف تعليقًا إن أردت..."></textarea>
+      <textarea id="quoteCommentInput" class="quote-textarea" rows="2" placeholder="أضف تعليقًا إن أردت…"></textarea>
       <div class="btnrow">
-        <button class="tbtn" id="quoteComposeCancelBtn" type="button">إلغاء</button>
-        <button class="tbtn accent" id="quoteComposeSaveBtn" type="button">حفظ</button>
+        <button class="btn" id="quoteComposeCancelBtn" type="button">إلغاء</button>
+        <button class="btn accent" id="quoteComposeSaveBtn" type="button">حفظ</button>
       </div>
     </div>
   </div>
 
   <div id="quotesListOverlay" class="modal-overlay">
-    <div class="modal-card library-card">
-      <h3>📝 الاقتباسات المحفوظة</h3>
-      <div class="library-list" id="quotesList"></div>
-      <div class="modal-hint" id="quotesEmptyHint" hidden>لا توجد اقتباسات محفوظة بعد</div>
+    <div class="modal-card list-card">
+      <h3>الاقتباسات المحفوظة</h3>
+      <div class="book-list" id="quotesList"></div>
+      <div class="modal-hint" id="quotesEmptyHint" hidden>لا توجد اقتباسات بعد — اضغط زر الاقتباس أعلى الشاشة لتحديد نص من أي صفحة</div>
       <div class="btnrow">
-        <button class="tbtn" id="quotesCloseBtn" type="button">إغلاق</button>
+        <button class="btn" id="quotesCloseBtn" type="button">إغلاق</button>
       </div>
     </div>
   </div>
@@ -740,144 +743,12 @@
       <h3>حذف الاقتباس؟</h3>
       <div class="modal-hint" id="quoteDeleteHint"></div>
       <div class="btnrow">
-        <button class="tbtn" id="quoteDeleteCancelBtn" type="button">إلغاء</button>
-        <button class="tbtn accent" id="quoteDeleteConfirmBtn" type="button">حذف</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="epubSetupOverlay" class="modal-overlay">
-    <div class="modal-card">
-      <h3>تحويل إلى EPUB</h3>
-      <div id="epubResumeBanner" hidden>
-        <div class="modal-hint" id="epubResumeInfo"></div>
-        <div class="btnrow">
-          <button class="tbtn" id="epubResumeDiscardBtn" type="button">تجاهل وابدأ جديدًا</button>
-          <button class="tbtn accent" id="epubResumeBtn" type="button">استكمال من حيث توقف</button>
-        </div>
-      </div>
-      <div id="epubSetupForm">
-        <div class="field">
-          <label>من صفحة</label>
-          <input type="text" id="epubFromInput" inputmode="numeric" pattern="[0-9٠-٩]*" value="1">
-        </div>
-        <div class="field">
-          <label>إلى صفحة</label>
-          <input type="text" id="epubToInput" inputmode="numeric" pattern="[0-9٠-٩]*" value="1">
-        </div>
-        <div class="field">
-          <button class="link-btn" id="epubDefineCropBtn" type="button">📐 تحديد منطقة النص</button>
-          <div class="hint" id="epubCropStatus" style="text-align:center;">لم تُحدَّد بعد — مطلوبة قبل البدء</div>
-        </div>
-      </div>
-      <div id="epubProgressWrap" hidden>
-        <div class="modal-hint" id="epubProgressText">جارٍ التحويل…</div>
-        <button class="link-btn" id="epubMinimizeBtn" type="button" style="display:block;width:100%;text-align:center;">تصغير وقراءة الكتاب ريثما ينتهي</button>
-      </div>
-      <div class="btnrow" id="epubSetupBtnrow">
-        <button class="tbtn" id="epubSetupCancelBtn" type="button">إلغاء</button>
-        <button class="tbtn accent" id="epubStartBtn" type="button" disabled>بدء التحويل</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="epubCropOverlay" class="modal-overlay quote-select-overlay">
-    <div class="quote-select-card">
-      <div class="quote-select-head">
-        <h3>تحديد منطقة النص</h3>
-        <button class="tbtn small" id="epubCropCancelBtn" type="button">إلغاء</button>
-      </div>
-      <div class="quote-select-hint">ارسم مربعًا حول منطقة النص فقط (دون العناوين أو أرقام الصفحات أو العلامات المائية)</div>
-      <div class="epub-preview-nav" id="epubPreviewNav" hidden>
-        <button class="tbtn small" id="epubPreviewPrevBtn" type="button">◀</button>
-        <span id="epubPreviewLabel"></span>
-        <button class="tbtn small" id="epubPreviewNextBtn" type="button">▶</button>
-      </div>
-      <div class="quote-select-scroll" id="epubCropScroll">
-        <div class="quote-select-imgwrap" id="epubCropImgWrap">
-          <div class="epub-cropbox" id="epubCropBox" hidden></div>
-        </div>
-      </div>
-      <div class="quote-select-actions" id="epubCropActions" hidden>
-        <button class="tbtn" id="epubCropRedoBtn" type="button">إعادة التحديد</button>
-        <button class="tbtn accent" id="epubCropConfirmBtn" type="button">تأكيد المنطقة</button>
-      </div>
-    </div>
-  </div>
-
-  <input type="file" id="epubFileInput" accept=".epub,application/epub+zip">
-
-  <div id="epubLibraryOverlay" class="modal-overlay">
-    <div class="modal-card library-card">
-      <h3>📘 كتب EPUB المحفوظة</h3>
-      <button class="link-btn" id="epubOpenNewBtn" type="button">📂 فتح ملف EPUB جديد</button>
-      <div class="library-list" id="epubLibraryList" style="margin-top:12px;"></div>
-      <div class="modal-hint" id="epubLibraryEmptyHint" hidden>لا توجد كتب EPUB محفوظة بعد</div>
-      <div class="btnrow">
-        <button class="tbtn" id="epubLibraryCloseBtn" type="button">إغلاق</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="epubDeleteOverlay" class="modal-overlay">
-    <div class="modal-card">
-      <h3>حذف الكتاب؟</h3>
-      <div class="modal-hint" id="epubDeleteHint"></div>
-      <div class="btnrow">
-        <button class="tbtn" id="epubDeleteCancelBtn" type="button">إلغاء</button>
-        <button class="tbtn accent" id="epubDeleteConfirmBtn" type="button">حذف</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="epubReaderOverlay" class="modal-overlay epub-reader-overlay">
-    <div class="epub-reader-card">
-      <div class="epub-reader-head">
-        <button class="tbtn small" id="epubReaderCloseBtn" type="button">✕</button>
-        <span class="epub-reader-title" id="epubReaderTitle"></span>
-        <button class="tbtn small" id="epubReaderSearchBtn" type="button">🔍</button>
-        <button class="tbtn small" id="epubReaderSettingsBtn" type="button">⚙️</button>
-      </div>
-      <div class="epub-reader-search" id="epubReaderSearchPanel" hidden>
-        <div class="field" style="margin-bottom:0;">
-          <div class="row">
-            <input type="search" id="epubSearchInput" placeholder="ابحث في نص الكتاب…"
-                   autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
-            <span class="epub-search-count" id="epubSearchCount"></span>
-            <button class="stepbtn" id="epubSearchPrevBtn" type="button" aria-label="السابق">‹</button>
-            <button class="stepbtn" id="epubSearchNextBtn" type="button" aria-label="التالي">›</button>
-          </div>
-        </div>
-      </div>
-      <div class="epub-reader-settings" id="epubReaderSettingsPanel" hidden>
-        <div class="field">
-          <label>حجم الخط</label>
-          <div class="row">
-            <button class="stepbtn" id="epubFontMinus" type="button">−</button>
-            <input type="range" id="epubFontRange" min="14" max="36" step="1" value="20">
-            <button class="stepbtn" id="epubFontPlus" type="button">＋</button>
-          </div>
-        </div>
-        <div class="field">
-          <div class="row" style="justify-content:space-between;">
-            <label style="margin:0;">لون النص</label>
-            <input type="color" id="epubColorInput" value="#26241f" style="width:44px;height:34px;padding:2px;border:1px solid var(--border);border-radius:8px;background:var(--bg);">
-          </div>
-        </div>
-        <div class="field">
-          <div class="row" style="justify-content:space-between;">
-            <label style="margin:0;">لون الخلفية</label>
-            <input type="color" id="epubBgInput" value="#f2f1ec" style="width:44px;height:34px;padding:2px;border:1px solid var(--border);border-radius:8px;background:var(--bg);">
-          </div>
-        </div>
-      </div>
-      <div class="epub-reader-scroll" id="epubReaderScroll">
-        <div class="epub-reader-content" id="epubReaderContent"></div>
+        <button class="btn" id="quoteDeleteCancelBtn" type="button">إلغاء</button>
+        <button class="btn danger" id="quoteDeleteConfirmBtn" type="button">حذف</button>
       </div>
     </div>
   </div>
 </div>
-
 <!-- Self-hosted (not CDN): this is the one library the app cannot work
      without, so it must be available offline from the very first load
      that installed the service worker below. -->
@@ -900,7 +771,7 @@
   // Keep this in sync with version.txt — every deploy should bump both to
   // the same value so the update-checker below only fires for people who
   // are genuinely behind, never for a freshly-loaded copy of the latest.
-  const BUILD_VERSION = "2026-10-30.1";
+  const BUILD_VERSION = "2026-12-06.1";
 
   pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
 
@@ -927,7 +798,6 @@
   const viewer = $("viewer");
   const pagesEl = $("pages");
   const pageIndicator = $("pageIndicator");
-  const etaBadge = $("etaBadge");
   const playBtn = $("playBtn");
   const fsBtn = $("fsBtn");
   const zoomRange = $("zoomRange");
@@ -939,10 +809,6 @@
   const speedMinus = $("speedMinus");
   const speedPlus = $("speedPlus");
   const nightSwitch = $("nightSwitch");
-  const exportBtn = $("exportBtn");
-  const exportHint = $("exportHint");
-  const sleepMinutesInput = $("sleepMinutes");
-  const sleepStartBtn = $("sleepStartBtn");
   const sleepCancelBtn = $("sleepCancelBtn");
   const countdownBadge = $("countdownBadge");
   const buildInfo = $("buildInfo");
@@ -992,68 +858,22 @@
   const quoteDeleteHint = $("quoteDeleteHint");
   const quoteDeleteCancelBtn = $("quoteDeleteCancelBtn");
   const quoteDeleteConfirmBtn = $("quoteDeleteConfirmBtn");
-  const epubBtn = $("epubBtn");
-  const epubSetupOverlay = $("epubSetupOverlay");
-  const epubSetupForm = $("epubSetupForm");
-  const epubFromInput = $("epubFromInput");
-  const epubToInput = $("epubToInput");
-  const epubDefineCropBtn = $("epubDefineCropBtn");
-  const epubCropStatus = $("epubCropStatus");
-  const epubProgressWrap = $("epubProgressWrap");
-  const epubProgressText = $("epubProgressText");
-  const epubSetupCancelBtn = $("epubSetupCancelBtn");
-  const epubStartBtn = $("epubStartBtn");
-  const epubSetupBtnrow = $("epubSetupBtnrow");
-  const epubMinimizeBtn = $("epubMinimizeBtn");
-  const epubFloatingProgress = $("epubFloatingProgress");
-  const epubFloatingProgressText = $("epubFloatingProgressText");
-  const epubFloatingReopenBtn = $("epubFloatingReopenBtn");
-  const epubFloatingStopBtn = $("epubFloatingStopBtn");
-  const epubResumeBanner = $("epubResumeBanner");
-  const epubResumeInfo = $("epubResumeInfo");
-  const epubResumeDiscardBtn = $("epubResumeDiscardBtn");
-  const epubResumeBtn = $("epubResumeBtn");
-  const epubFileInput = $("epubFileInput");
-  const epubLibraryBtn = $("epubLibraryBtn");
-  const epubLibraryOverlay = $("epubLibraryOverlay");
-  const epubOpenNewBtn = $("epubOpenNewBtn");
-  const epubLibraryList = $("epubLibraryList");
-  const epubLibraryEmptyHint = $("epubLibraryEmptyHint");
-  const epubLibraryCloseBtn = $("epubLibraryCloseBtn");
-  const epubDeleteOverlay = $("epubDeleteOverlay");
-  const epubDeleteHint = $("epubDeleteHint");
-  const epubDeleteCancelBtn = $("epubDeleteCancelBtn");
-  const epubDeleteConfirmBtn = $("epubDeleteConfirmBtn");
-  const epubReaderOverlay = $("epubReaderOverlay");
-  const epubReaderCloseBtn = $("epubReaderCloseBtn");
-  const epubReaderTitle = $("epubReaderTitle");
-  const epubReaderSettingsBtn = $("epubReaderSettingsBtn");
-  const epubReaderSettingsPanel = $("epubReaderSettingsPanel");
-  const epubReaderSearchBtn = $("epubReaderSearchBtn");
-  const epubReaderSearchPanel = $("epubReaderSearchPanel");
-  const epubSearchInput = $("epubSearchInput");
-  const epubSearchCount = $("epubSearchCount");
-  const epubSearchPrevBtn = $("epubSearchPrevBtn");
-  const epubSearchNextBtn = $("epubSearchNextBtn");
-  const epubFontRange = $("epubFontRange");
-  const epubFontMinus = $("epubFontMinus");
-  const epubFontPlus = $("epubFontPlus");
-  const epubColorInput = $("epubColorInput");
-  const epubBgInput = $("epubBgInput");
-  const epubReaderScroll = $("epubReaderScroll");
-  const epubReaderContent = $("epubReaderContent");
-  const epubCropOverlay = $("epubCropOverlay");
-  const epubCropCancelBtn = $("epubCropCancelBtn");
-  const epubCropScroll = $("epubCropScroll");
-  const epubCropImgWrap = $("epubCropImgWrap");
-  const epubCropBox = $("epubCropBox");
-  const epubCropActions = $("epubCropActions");
-  const epubCropRedoBtn = $("epubCropRedoBtn");
-  const epubCropConfirmBtn = $("epubCropConfirmBtn");
-  const epubPreviewNav = $("epubPreviewNav");
-  const epubPreviewPrevBtn = $("epubPreviewPrevBtn");
-  const epubPreviewLabel = $("epubPreviewLabel");
-  const epubPreviewNextBtn = $("epubPreviewNextBtn");
+  const piMain = $("piMain");
+  const piSub = $("piSub");
+  const readProgressFill = $("readProgressFill");
+  const bookTitleEl = $("bookTitle");
+  const themeColorMeta = $("themeColorMeta");
+  const sleepChips = $("sleepChips");
+  const shareBtn = $("shareBtn");
+  const addBookBtn = $("addBookBtn");
+  const recentSection = $("recentSection");
+  const recentList = $("recentList");
+  const resumeOverlay = $("resumeOverlay");
+  const resumeBookName = $("resumeBookName");
+  const resumePage = $("resumePage");
+  const resumePageOf = $("resumePageOf");
+  const resumeLaterBtn = $("resumeLaterBtn");
+  const resumeOpenBtn = $("resumeOpenBtn");
 
   // ---------- State ----------
   let pdfDoc = null;
@@ -1065,16 +885,8 @@
   let nightMode = loadSetting("night", false);
   let currentBookName = "";
   let currentBookId = null;
-  let sleepDefaultMinutes = loadSetting("sleepMinutes", 30);
-  // One-time migration: a value of exactly 20 saved before this change was
-  // shipped is almost certainly just the old default lingering (nobody
-  // deliberately picks 20 vs 30) — bump it once, but never touch it again
-  // after that, so a real future choice of 20 sticks.
-  if(sleepDefaultMinutes === 20 && !loadSetting("sleepMinutesMigrated_v30", false)){
-    sleepDefaultMinutes = 30;
-    saveSetting("sleepMinutes", 30);
-  }
-  saveSetting("sleepMinutesMigrated_v30", true);
+  let currentBookFp = null;         // pdf.js content fingerprint — same file, same value on any device
+  let currentBookSize = 0;
   const pageCache = new Map();      // pageNum -> pdf.js page proxy
   const wrapperOf = new Map();      // pageNum -> wrapper element
   let baseAspect = null;            // height/width ratio of page 1, used for placeholder sizing
@@ -1103,18 +915,14 @@
   // holds those bytes, fetched only when a specific book is opened.
   // "meta" holds just the last-read page per book, written often while
   // scrolling, so it's kept separate and small too. "quotes" holds saved
-  // text quotes, each tagged with the book/page it came from. "epubjobs"
-  // holds in-progress EPUB conversions (one per book) so an interrupted
-  // conversion (closed tab, backgrounded on iOS, etc.) can pick up where
-  // it left off instead of restarting. "epubbooks"/"epubbookcontent"/
-  // "epubmeta" mirror "bookinfo"/"bookcontent"/"meta" but for saved EPUB
-  // files opened in the in-app EPUB reader.
+  // text quotes, each tagged with the book/page it came from.
   const DB_NAME = "scrollablepdf-db";
-  // Stays at 3→4→5, never rolled back — a previously-shipped "pagetext"
-  // store (DB_VERSION 3, since removed) left some clients already at
-  // version 3; opening at a lower version than a client already reached
-  // throws a VersionError.
-  const DB_VERSION = 5;
+  // Only ever goes up, never rolled back — opening at a lower version than
+  // a client already reached throws a VersionError.
+  const DB_VERSION = 6;
+  // Stores left behind by removed features (a page-text cache, then the
+  // EPUB conversion/reader) — dropped so their data stops taking up space.
+  const OBSOLETE_STORES = ["pagetext", "epubjobs", "epubbooks", "epubbookcontent", "epubmeta"];
   let dbPromise = null;
   function openDB(){
     if(dbPromise) return dbPromise;
@@ -1127,12 +935,16 @@
         if(!db.objectStoreNames.contains("bookcontent")) db.createObjectStore("bookcontent", { keyPath:"id" });
         if(!db.objectStoreNames.contains("quotes")) db.createObjectStore("quotes", { keyPath:"id" });
         if(!db.objectStoreNames.contains("meta")) db.createObjectStore("meta", { keyPath:"id" });
-        if(!db.objectStoreNames.contains("epubjobs")) db.createObjectStore("epubjobs", { keyPath:"bookId" });
-        if(!db.objectStoreNames.contains("epubbooks")) db.createObjectStore("epubbooks", { keyPath:"id" });
-        if(!db.objectStoreNames.contains("epubbookcontent")) db.createObjectStore("epubbookcontent", { keyPath:"id" });
-        if(!db.objectStoreNames.contains("epubmeta")) db.createObjectStore("epubmeta", { keyPath:"id" });
+        OBSOLETE_STORES.forEach(n => { if(db.objectStoreNames.contains(n)) db.deleteObjectStore(n); });
       };
-      req.onsuccess = ()=> resolve(req.result);
+      // An older copy of the app still open in another tab holds the old
+      // version open, which stalls this upgrade until it closes.
+      req.onblocked = ()=> showToast("أغلق أي نافذة أخرى مفتوحة للقارئ لإكمال التحديث", 6000);
+      req.onsuccess = ()=>{
+        const db = req.result;
+        db.onversionchange = ()=>{ db.close(); dbPromise = null; };
+        resolve(db);
+      };
       req.onerror = ()=> reject(req.error);
     });
     return dbPromise;
@@ -1194,24 +1006,9 @@
   }
   async function deleteQuote(id){ await idbDelete("quotes", id); }
 
-  // ---------- Resumable EPUB conversion jobs ----------
-  // Guards against ever persisting LESS progress than what's already on
-  // disk for this book — a safety net so a stray out-of-order write (a
-  // slow save landing after a newer one, or any other scheduling surprise)
-  // can never make a resumed conversion restart earlier than where it
-  // genuinely left off.
-  async function saveEpubJob(job){
+  async function saveBookData(id, name, size, data, fp){
     try{
-      const existing = await idbGet("epubjobs", job.bookId);
-      if(existing && typeof existing.nextPage === "number" && existing.nextPage > job.nextPage) return;
-      await idbPut("epubjobs", job);
-    }catch(e){ console.error("saveEpubJob failed", e); }
-  }
-  async function loadEpubJob(bookId){ return idbGet("epubjobs", bookId); }
-  async function deleteEpubJob(bookId){ await idbDelete("epubjobs", bookId); }
-  async function saveBookData(id, name, size, data){
-    try{
-      await idbPut("bookinfo", { id, name, size, savedAt: Date.now() });
+      await idbPut("bookinfo", { id, name, size, fp, savedAt: Date.now() });
       await idbPut("bookcontent", { id, data });
     }catch(e){
       console.error("saveBookData failed", e);
@@ -1228,20 +1025,31 @@
     return { id, name: info.name, size: info.size, savedAt: info.savedAt, data: content.data };
   }
   async function loadMeta(id){ return idbGet("meta", id); }
+  // Books saved before fingerprints were recorded get theirs filled in the
+  // next time they're opened, so a "continue reading" link can find them.
+  async function ensureBookFp(id, fp){
+    if(!id || !fp) return;
+    try{
+      const info = await idbGet("bookinfo", id);
+      if(info && info.fp !== fp) await idbPut("bookinfo", Object.assign({}, info, { fp }));
+    }catch(e){ console.error("ensureBookFp failed", e); }
+  }
   async function deleteBook(id){
     await idbDelete("bookinfo", id);
     await idbDelete("bookcontent", id);
     await idbDelete("meta", id);
   }
-  // Books sorted by most-recently-saved first, each paired with its
-  // reading progress (if any) for the library list — never touches the
-  // (potentially large) PDF bytes themselves.
+  // Most-recently-read first, each paired with its reading progress (if
+  // any) — never touches the (potentially large) PDF bytes themselves.
   async function listBooks(){
     const [infos, metas] = await Promise.all([idbGetAll("bookinfo"), idbGetAll("meta")]);
     const metaById = new Map(metas.map(m => [m.id, m]));
     return infos
-      .map(b => ({ ...b, lastPage: (metaById.get(b.id) || {}).lastPage, numPages: (metaById.get(b.id) || {}).numPages }))
-      .sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+      .map(b => {
+        const m = metaById.get(b.id) || {};
+        return { ...b, lastPage: m.lastPage, numPages: m.numPages, recency: Math.max(m.readAt || 0, b.savedAt || 0) };
+      })
+      .sort((a, b) => b.recency - a.recency);
   }
   // One-time migration from the old single-book scheme (an earlier version
   // of this app kept just one book, under a fixed id "current" in a single
@@ -1275,7 +1083,7 @@
     if(!pdfDoc || !currentBookId) return;
     clearTimeout(metaSaveTimer);
     metaSaveTimer = setTimeout(()=>{
-      saveMeta(currentBookId, { lastPage: currentPageNum, numPages });
+      saveMeta(currentBookId, { lastPage: currentPageNum, numPages, readAt: Date.now() });
     }, 800);
   }
 
@@ -1295,9 +1103,8 @@
   speedValue = Math.max(SPEED_MIN, Math.min(SPEED_MAX, speedValue));
   zoomRange.value = zoomPercent; updateZoomHint();
   speedRange.value = speedValue; updateSpeedHint();
-  sleepMinutesInput.value = sleepDefaultMinutes;
-  if(nightMode){ nightSwitch.classList.add("on"); viewer.classList.add("night"); document.documentElement.classList.add("night-mode"); }
-  buildInfo.textContent = "الإصدار: " + BUILD_VERSION;
+  applyNightMode();
+  buildInfo.textContent = "الإصدار " + BUILD_VERSION;
 
   // ---------- Update check ----------
   // Fetches the small version.txt file straight from the network (never
@@ -1333,17 +1140,32 @@
     if(document.visibilityState === "visible") checkForUpdate();
   });
 
-  // Precaches the page itself, pdf.js, and the icons so the app (open the
-  // site, upload a book, read it — everything except the export feature's
-  // CDN libraries) keeps working with no network at all after the first
-  // successful visit.
+  // Precaches the page itself, pdf.js, and the icons so the app keeps
+  // working with no network at all after the first successful visit.
   if("serviceWorker" in navigator){
     navigator.serviceWorker.register("sw.js").catch(()=>{});
   }
 
+  // ---------- Landing vs. reader ----------
+  function showReader(){
+    dropzone.classList.add("hide");
+    viewer.classList.add("show");
+    document.body.classList.remove("no-book");
+  }
+  function showLanding(){
+    viewer.classList.remove("show");
+    dropzone.classList.remove("hide");
+    document.body.classList.add("no-book");
+    bookTitleEl.textContent = "";
+    document.title = "القارئ المريح — قارئ كتب PDF";
+    clearPageIndicator();
+    refreshBookLists();
+  }
+
   // ---------- File opening ----------
-  openBtn.addEventListener("click", ()=> fileInput.click());
+  openBtn.addEventListener("click", openLibrary);
   openBtnBig.addEventListener("click", ()=> fileInput.click());
+  addBookBtn.addEventListener("click", ()=>{ closeLibrary(); fileInput.click(); });
   fileInput.addEventListener("change", (e)=>{
     const f = e.target.files && e.target.files[0];
     if(f) openFile(f);
@@ -1378,18 +1200,41 @@
     await openFromBytes(buf, file.name, { persist:true });
   }
 
-  // opts: { persist, range:{from,to}, gotoPage }
+  // opts: { persist, id, gotoPage }
   async function openFromBytes(buf, name, opts){
     opts = opts || {};
     try{
       resetAll();
       currentBookName = (name || "book").replace(/\.pdf$/i, "");
       currentBookId = opts.id || null;
+      currentBookSize = buf.byteLength;
       // pdf.js may transfer/detach the ArrayBuffer it's given, so hand it a
       // copy and keep the original `buf` intact for persisting below.
       const loadingTask = pdfjsLib.getDocument({ data: buf.slice(0) });
       pdfDoc = await loadingTask.promise;
       numPages = pdfDoc.numPages;
+      currentBookFp = (pdfDoc.fingerprints && pdfDoc.fingerprints[0]) || null;
+
+      let gotoPage = opts.gotoPage;
+      // Picking a file that's already in the library (same content) reopens
+      // that entry where it was left off, instead of adding a duplicate
+      // that starts again from page 1.
+      let alreadySaved = false;
+      if(opts.persist && currentBookFp){
+        const existing = (await listBooks()).find(b => sameBook(b, { fp: currentBookFp, size: currentBookSize }));
+        if(existing){
+          currentBookId = existing.id;
+          alreadySaved = true;
+          if(!gotoPage) gotoPage = existing.lastPage;
+        }
+      }
+      let resumedFromLink = false;
+      if(pendingResume && resumeMatches(pendingResume, { fp: currentBookFp, name, size: currentBookSize })){
+        gotoPage = pendingResume.page;
+        pendingResume = null;
+        resumedFromLink = true;
+        resumeOverlay.classList.remove("open");
+      }
 
       const page1 = await getPageCached(1);
       const vp1 = page1.getViewport({ scale: 1 });
@@ -1397,34 +1242,39 @@
 
       rangeStart = 1; rangeEnd = numPages;
 
-      dropzone.classList.add("hide");
-      viewer.classList.add("show");
+      showReader();
+      bookTitleEl.textContent = currentBookName;
+      document.title = currentBookName + " — القارئ المريح";
 
       buildPages(rangeStart, rangeEnd);
 
-      let goto = opts.gotoPage ? Math.max(rangeStart, Math.min(opts.gotoPage, rangeEnd)) : rangeStart;
+      const goto = gotoPage ? Math.max(rangeStart, Math.min(gotoPage, rangeEnd)) : rangeStart;
       viewer.scrollTop = 0;
       if(goto !== rangeStart) scrollToPage(goto);
       updatePageIndicator(goto);
       acquireWakeLock();
+      if(resumedFromLink) showToast("تابعت من الصفحة " + goto, 3200);
 
       // A fresh upload gets a new library entry; reopening a book already
       // in the library (from "My Books" or the last-session restore) just
       // reuses its existing id — the PDF bytes are already saved, only the
       // reading position (meta) needs touching.
-      if(opts.persist){
+      if(opts.persist && !alreadySaved){
         currentBookId = currentBookId || generateBookId();
-        saveBookData(currentBookId, name, buf.byteLength, buf);
+        saveBookData(currentBookId, name, buf.byteLength, buf, currentBookFp);
+      } else {
+        ensureBookFp(currentBookId, currentBookFp);
       }
       if(currentBookId){
-        saveMeta(currentBookId, { lastPage: goto, numPages });
+        saveMeta(currentBookId, { lastPage: goto, numPages, readAt: Date.now() });
         saveSetting("lastOpenedBookId", currentBookId);
       }
     }catch(err){
       console.error(err);
       showToast("تعذر فتح الملف، تأكد أنه ملف PDF صالح");
-      dropzone.classList.remove("hide");
-      viewer.classList.remove("show");
+      resetAll();
+      currentBookId = null;
+      showLanding();
     }
   }
 
@@ -1444,7 +1294,6 @@
     pageCache.clear();
     wrapperOf.clear();
     quoteWordCache.clear();
-    epubCropFrac = null;
     pdfDoc = null; numPages = 0; baseAspect = null;
   }
 
@@ -1530,12 +1379,20 @@
     if(best!=null) updatePageIndicator(best);
   }
 
+  function readPercent(){
+    return numPages > 0 ? Math.round((currentPageNum / numPages) * 100) : 0;
+  }
   function updatePageIndicator(n){
     currentPageNum = n;
-    const percent = numPages > 0 ? Math.round((n / numPages) * 100) : 0;
-    pageIndicator.textContent = n + " / " + numPages + " (" + percent + "%)";
+    piMain.textContent = n + " / " + numPages;
+    readProgressFill.style.width = readPercent() + "%";
     updateEtaBadge();
     scheduleMetaSave();
+  }
+  function clearPageIndicator(){
+    piMain.textContent = "—";
+    piSub.hidden = true;
+    readProgressFill.style.width = "0";
   }
 
   async function renderPage(n, wrap){
@@ -1649,8 +1506,8 @@
   // ---------- Zoom ----------
   let zoomDebounce = null;
   function updateZoomHint(){
-    if(zoomPercent === 100) zoomHint.textContent = "100% — الصفحة بعرض الشاشة كاملًا";
-    else if(zoomPercent > 100) zoomHint.textContent = zoomPercent + "% — تُقتطع حواف الصفحة الزائدة";
+    if(zoomPercent === 100) zoomHint.textContent = "100% · بعرض الشاشة";
+    else if(zoomPercent > 100) zoomHint.textContent = zoomPercent + "% · تُقتطع الحواف";
     else zoomHint.textContent = zoomPercent + "%";
   }
   function setZoom(val){
@@ -1690,53 +1547,73 @@
     if(e.key === "Enter") gotoConfirmBtn.click();
   });
 
-  // ---------- Saved-books library ----------
-  function renderLibraryItem(book){
+  // ---------- Saved-books library (also the landing page's recent list) ----------
+  const BOOK_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5z"/></svg>';
+  const TRASH_ICON = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+  function renderBookItem(book){
     const item = document.createElement("div");
-    item.className = "library-item" + (book.id === currentBookId ? " current" : "");
+    item.className = "book-item" + (book.id === currentBookId && pdfDoc ? " current" : "");
 
-    const openBtn = document.createElement("button");
-    openBtn.type = "button";
-    openBtn.className = "library-item-btn";
+    const openEl = document.createElement("button");
+    openEl.type = "button";
+    openEl.className = "book-open";
 
+    const cover = document.createElement("span");
+    cover.className = "book-cover";
+    cover.innerHTML = BOOK_ICON;
+
+    const info = document.createElement("span");
+    info.className = "book-info";
     const nameEl = document.createElement("div");
-    nameEl.className = "library-item-name";
-    nameEl.textContent = book.name || "كتاب";
-
+    nameEl.className = "book-name";
+    nameEl.textContent = (book.name || "كتاب").replace(/\.pdf$/i, "");
     const metaEl = document.createElement("div");
-    metaEl.className = "library-item-meta";
-    const parts = [formatBytes(book.size)];
+    metaEl.className = "book-meta";
+    const parts = [];
+    let percent = 0;
     if(book.numPages){
       const page = book.lastPage || 1;
-      const percent = Math.round((page / book.numPages) * 100);
-      parts.push("صفحة " + page + " من " + book.numPages + " (" + percent + "%)");
+      percent = Math.round((page / book.numPages) * 100);
+      parts.push("صفحة " + page + " من " + book.numPages);
+      parts.push(percent + "%");
+    } else {
+      parts.push(formatBytes(book.size));
     }
     metaEl.textContent = parts.filter(Boolean).join(" · ");
+    const bar = document.createElement("div");
+    bar.className = "book-bar";
+    const fill = document.createElement("span");
+    fill.style.width = percent + "%";
+    bar.appendChild(fill);
+    info.append(nameEl, metaEl, bar);
 
-    openBtn.appendChild(nameEl);
-    openBtn.appendChild(metaEl);
-    openBtn.addEventListener("click", ()=> openBookFromLibrary(book));
+    openEl.append(cover, info);
+    openEl.addEventListener("click", ()=> openBookFromLibrary(book));
 
     const delBtn = document.createElement("button");
     delBtn.type = "button";
-    delBtn.className = "library-delete-btn";
+    delBtn.className = "icon-btn";
     delBtn.title = "حذف";
-    delBtn.textContent = "🗑️";
+    delBtn.setAttribute("aria-label", "حذف");
+    delBtn.innerHTML = TRASH_ICON;
     delBtn.addEventListener("click", (e)=>{ e.stopPropagation(); openDeleteConfirm(book); });
 
-    item.appendChild(openBtn);
-    item.appendChild(delBtn);
+    item.append(openEl, delBtn);
     return item;
   }
-  async function refreshLibraryList(){
+  async function refreshBookLists(){
     const books = await listBooks();
     libraryList.innerHTML = "";
+    libraryList.hidden = books.length === 0;
     libraryEmptyHint.hidden = books.length > 0;
-    books.forEach(b => libraryList.appendChild(renderLibraryItem(b)));
+    books.forEach(b => libraryList.appendChild(renderBookItem(b)));
+    recentList.innerHTML = "";
+    recentSection.hidden = books.length === 0;
+    books.slice(0, 5).forEach(b => recentList.appendChild(renderBookItem(b)));
   }
   async function openLibrary(){
     settingsPanel.classList.remove("open");
-    await refreshLibraryList();
+    await refreshBookLists();
     libraryOverlay.classList.add("open");
   }
   function closeLibrary(){ libraryOverlay.classList.remove("open"); }
@@ -1746,6 +1623,7 @@
 
   async function openBookFromLibrary(book){
     closeLibrary();
+    if(book.id === currentBookId && pdfDoc) return; // already open
     showToast("جارٍ فتح الكتاب…", 1200);
     const rec = await loadBookData(book.id);
     if(!rec || !rec.data){
@@ -1758,7 +1636,7 @@
   let pendingDeleteId = null;
   function openDeleteConfirm(book){
     pendingDeleteId = book.id;
-    deleteHint.textContent = "«" + (book.name || "هذا الكتاب") + "» سيُحذف نهائيًا من هذا الجهاز.";
+    deleteHint.textContent = "«" + (book.name || "هذا الكتاب").replace(/\.pdf$/i, "") + "» سيُحذف نهائيًا من هذا الجهاز.";
     deleteOverlay.classList.add("open");
   }
   function closeDeleteConfirm(){
@@ -1775,17 +1653,15 @@
     if(id === currentBookId){
       // The book being read right now was just deleted — close the reader
       // instead of leaving it open with nothing backing it anymore.
+      closeLibrary();
       resetAll();
       currentBookId = null;
       currentBookName = "";
       saveSetting("lastOpenedBookId", null);
-      pageIndicator.textContent = "—";
-      updateEtaBadge();
-      viewer.classList.remove("show");
-      dropzone.classList.remove("hide");
+      showLanding();
     }
     showToast("تم حذف الكتاب");
-    await refreshLibraryList();
+    await refreshBookLists();
   });
 
   // ---------- Quote extraction (custom word-level selection over an OCR'd page) ----------
@@ -2126,7 +2002,7 @@
     if(q.comment){
       const commentEl = document.createElement("div");
       commentEl.className = "quote-item-comment";
-      commentEl.textContent = "💬 " + q.comment;
+      commentEl.textContent = q.comment;
       item.appendChild(commentEl);
     }
 
@@ -2140,19 +2016,19 @@
 
     const copyBtn = document.createElement("button");
     copyBtn.type = "button";
-    copyBtn.textContent = "📋 نسخ";
+    copyBtn.textContent = "نسخ";
     copyBtn.addEventListener("click", ()=> copyQuoteText(q.text));
     actions.appendChild(copyBtn);
 
     const openBtn = document.createElement("button");
     openBtn.type = "button";
-    openBtn.textContent = "📄 فتح الصفحة";
+    openBtn.textContent = "فتح الصفحة";
     openBtn.addEventListener("click", ()=> openQuoteSourcePage(q));
     actions.appendChild(openBtn);
 
     const delBtn = document.createElement("button");
     delBtn.type = "button";
-    delBtn.textContent = "🗑️ حذف";
+    delBtn.textContent = "حذف";
     delBtn.addEventListener("click", ()=> openQuoteDeleteConfirm(q));
     actions.appendChild(delBtn);
 
@@ -2224,1137 +2100,17 @@
   });
 
   // ---------- Night mode ----------
-  nightSwitch.addEventListener("click", ()=>{
-    nightMode = !nightMode;
+  function applyNightMode(){
     nightSwitch.classList.toggle("on", nightMode);
+    nightSwitch.setAttribute("aria-checked", String(nightMode));
     viewer.classList.toggle("night", nightMode);
     document.documentElement.classList.toggle("night-mode", nightMode);
+    themeColorMeta.setAttribute("content", nightMode ? "#14100c" : "#f6f3ec");
+  }
+  nightSwitch.addEventListener("click", ()=>{
+    nightMode = !nightMode;
+    applyNightMode();
     saveSetting("night", nightMode);
-  });
-
-  // ---------- Export the book with the current visual effects ----------
-  // Loaded on demand (only when actually exporting) rather than on every
-  // page load, since most visits never use it.
-  function loadScript(src){
-    return new Promise((resolve, reject)=>{
-      const s = document.createElement("script");
-      s.src = src;
-      s.onload = resolve;
-      s.onerror = ()=> reject(new Error("failed to load " + src));
-      document.head.appendChild(s);
-    });
-  }
-  let exportLibsPromise = null;
-  async function loadExportLibsImpl(){
-    const jsPDFReady = (window.jspdf && window.jspdf.jsPDF)
-      ? Promise.resolve()
-      : loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/4.2.1/jspdf.umd.min.js");
-    // UPNG.js reads window.pako once, when its own script executes — pako
-    // must finish loading (and running) first, so these two cannot be
-    // fetched as unordered parallel <script> tags like jsPDF above.
-    if(!window.pako) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js");
-    if(!window.UPNG) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/upng-js/2.1.0/UPNG.min.js");
-    await jsPDFReady;
-  }
-  function loadExportLibs(){
-    if(!exportLibsPromise) exportLibsPromise = loadExportLibsImpl();
-    return exportLibsPromise;
-  }
-
-  // Most book pages are mostly flat color (paper + ink), which a quantized/
-  // paletted PNG compresses far smaller than JPEG for — but photos/scanned
-  // images compress the other way around. Encoding both and keeping
-  // whichever comes out smaller gets the best of both automatically,
-  // without needing to detect page content up front.
-  const EXPORT_WIDTH = 1400;      // px — enough for crisp text without huge files
-  const EXPORT_JPEG_QUALITY = 0.85;
-  const EXPORT_PNG_COLORS = 16;   // quantized palette size — plenty for smooth text edges
-  // Kept identical to the "#viewer.night .pwrap canvas" filter and
-  // "#viewer.night .pwrap" background above, so exports look the same as
-  // what was on screen when they were made.
-  const NIGHT_FILTER = "invert(0.83) sepia(0.387) saturate(2.311) brightness(0.792) contrast(1.13)";
-  const NIGHT_BG = "#1e1712";
-
-  function bytesToBase64(bytes){
-    let binary = "";
-    const chunkSize = 0x8000;
-    for(let i = 0; i < bytes.length; i += chunkSize){
-      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
-    }
-    return btoa(binary);
-  }
-
-  exportBtn.addEventListener("click", async ()=>{
-    if(!pdfDoc){ showToast("افتح كتابًا أولًا"); return; }
-    exportBtn.disabled = true;
-    const originalLabel = exportBtn.textContent;
-    const raw = document.createElement("canvas");
-    const rctx = raw.getContext("2d");
-    rctx.imageSmoothingQuality = "high"; // best available upscale filtering for embedded raster images (cover art, scans)
-    const off = document.createElement("canvas");
-    const octx = off.getContext("2d");
-    try{
-      await loadExportLibs();
-      const { jsPDF } = window.jspdf;
-      let doc = null;
-
-      for(let n = 1; n <= numPages; n++){
-        exportBtn.textContent = `⏳ جارٍ التصدير... ${n} / ${numPages}`;
-        const page = await getPageCached(n);
-        const natural = page.getViewport({ scale: 1 });
-        const scale = EXPORT_WIDTH / natural.width;
-        const viewport = page.getViewport({ scale });
-        const w = Math.round(viewport.width), h = Math.round(viewport.height);
-        raw.width = w; raw.height = h;
-        off.width = w; off.height = h;
-
-        // Render unfiltered first — applying ctx.filter live during
-        // page.render() doesn't reliably affect every internal fill/stroke
-        // pdf.js issues for real glyph paths. Instead we filter the whole
-        // rasterized page in one drawImage, same as a CSS filter post-
-        // processing the finished canvas element on screen.
-        rctx.clearRect(0, 0, w, h);
-        await page.render({ canvasContext: rctx, viewport }).promise;
-
-        // Fill first (no filter) so blank/inkless paper areas end up the
-        // right color — pdf.js leaves those transparent, and a transparent
-        // pixel exported as JPEG would otherwise default to white.
-        octx.filter = "none";
-        octx.fillStyle = nightMode ? NIGHT_BG : "#ffffff";
-        octx.fillRect(0, 0, w, h);
-        octx.filter = nightMode ? NIGHT_FILTER : "none";
-        octx.drawImage(raw, 0, 0);
-        octx.filter = "none";
-
-        // Try both encodings and keep whichever is actually smaller for
-        // this specific page, rather than assuming one format up front.
-        const jpegData = off.toDataURL("image/jpeg", EXPORT_JPEG_QUALITY);
-        const jpegBytes = Math.round(jpegData.length * 0.75);
-        const rgba = octx.getImageData(0, 0, w, h).data;
-        const pngBuf = UPNG.encode([rgba.buffer], w, h, EXPORT_PNG_COLORS);
-
-        if(!doc){
-          doc = new jsPDF({ unit: "px", format: [w, h], compress: true });
-        } else {
-          doc.addPage([w, h]);
-        }
-        if(pngBuf.byteLength < jpegBytes){
-          const pngData = "data:image/png;base64," + bytesToBase64(new Uint8Array(pngBuf));
-          doc.addImage(pngData, "PNG", 0, 0, w, h);
-        } else {
-          doc.addImage(jpegData, "JPEG", 0, 0, w, h);
-        }
-
-        // Let the progress text above actually repaint between pages.
-        if(n % 3 === 0) await new Promise(r => setTimeout(r, 0));
-      }
-
-      const suffix = nightMode ? " (ليلي)" : "";
-      doc.save(`${currentBookName || "book"}${suffix}.pdf`);
-      showToast("تم تجهيز الملف للتنزيل");
-    }catch(err){
-      console.error("export failed", err);
-      showToast("تعذر تصدير الكتاب");
-    }finally{
-      raw.width = 0; raw.height = 0;
-      off.width = 0; off.height = 0; // release the offscreen canvas memory
-      exportBtn.disabled = false;
-      exportBtn.textContent = originalLabel;
-    }
-  });
-
-  // ---------- EPUB conversion (page range + one crop region, OCR'd) ----------
-  // The crop region excludes running headers, page numbers, and scan
-  // watermarks from the OCR input — those would otherwise get recognized
-  // as stray "paragraphs" mixed into the body text. One region is defined
-  // against a single reference page and reused (as fractions of page
-  // size, not fixed pixels) across the whole range, since a scanned
-  // book's pages share the same layout.
-  const EPUB_SRC_WIDTH = 1600;       // px — OCR render resolution
-  const EPUB_PAGES_PER_FILE = 20;    // pages grouped per internal XHTML file
-  let epubCropFrac = null;           // {left, top, width, height} as fractions 0..1, or null
-  let epubCropSourceCanvas = null;
-  let epubCropDragging = false;
-  let epubCropDragStart = null;
-  let epubCropPendingNew = false;    // true once a fresh drag finished but hasn't been confirmed yet
-  let epubSamplePages = [];          // a few pages spread across the chosen range, to preview the crop against
-  let epubSampleIdx = 0;
-  let epubConverting = false;
-  let epubCancelRequested = false;
-
-  // Every sample page's canvas shares the exact same WIDTH (QUOTE_SRC_WIDTH)
-  // but a HEIGHT that varies a little page to page — real scanned books are
-  // rarely perfectly uniform. Fitting each page fresh with min(byWidth,
-  // byHeight) let that tiny height variance flip which dimension was
-  // actually binding: on a narrow/tall phone screen width is always the
-  // binding one, so the fit stayed effectively constant across pages: on a
-  // wide/short laptop window height binds instead, so each page's own
-  // slightly different height visibly grew/shrank the whole preview.
-  // Picking one scale up front — sized to the TALLEST sample page, so none
-  // of them ever needs to be clamped smaller than the others — and reusing
-  // it for every sample keeps the preview the same size across all of
-  // them, on any screen.
-  let epubCropFitScale = null;
-  async function prepareEpubCropFitScale(){
-    epubCropFitScale = null;
-    const availW = epubCropScroll.clientWidth - 4;
-    const availH = epubCropScroll.clientHeight - 4;
-    if(availW <= 0 || availH <= 0) return;
-    let maxCanvasHeight = 0;
-    for(const n of epubSamplePages){
-      const pdfPage = await getPageCached(n);
-      const natural = pdfPage.getViewport({ scale: 1 });
-      maxCanvasHeight = Math.max(maxCanvasHeight, natural.height * (QUOTE_SRC_WIDTH / natural.width));
-    }
-    if(maxCanvasHeight > 0){
-      epubCropFitScale = Math.min(availW / QUOTE_SRC_WIDTH, availH / maxCanvasHeight);
-    }
-  }
-  function fitEpubCropCanvas(){
-    if(!epubCropSourceCanvas) return;
-    const availW = epubCropScroll.clientWidth - 4;
-    const availH = epubCropScroll.clientHeight - 4;
-    if(availW <= 0 || availH <= 0) return;
-    // Fallback only — prepareEpubCropFitScale() normally already set this
-    // before the first sample page ever renders.
-    const scale = epubCropFitScale != null
-      ? epubCropFitScale
-      : Math.min(availW / epubCropSourceCanvas.width, availH / epubCropSourceCanvas.height);
-    const dispW = Math.max(1, Math.round(epubCropSourceCanvas.width * scale));
-    const dispH = Math.max(1, Math.round(epubCropSourceCanvas.height * scale));
-    epubCropSourceCanvas.style.width = dispW + "px";
-    epubCropSourceCanvas.style.height = dispH + "px";
-    epubCropImgWrap.style.width = dispW + "px";
-    epubCropImgWrap.style.height = dispH + "px";
-  }
-  window.addEventListener("resize", ()=>{
-    if(epubCropOverlay.classList.contains("open")) prepareEpubCropFitScale().then(fitEpubCropCanvas);
-  });
-
-  function showEpubCropBox(frac){
-    if(!epubCropSourceCanvas) return;
-    const dispW = epubCropSourceCanvas.clientWidth, dispH = epubCropSourceCanvas.clientHeight;
-    epubCropBox.style.left = (frac.left * dispW) + "px";
-    epubCropBox.style.top = (frac.top * dispH) + "px";
-    epubCropBox.style.width = (frac.width * dispW) + "px";
-    epubCropBox.style.height = (frac.height * dispH) + "px";
-    epubCropBox.hidden = false;
-  }
-
-  // A handful of pages spread across the range (first, ~25/50/75%, last —
-  // or every page, if the range is already that short) — lets the reader
-  // check the one shared crop region against pages that may lay out
-  // differently (a chapter heading, a footnote-heavy page) before running
-  // the full, slow conversion over every page in between.
-  function computeEpubSamplePages(from, to){
-    const span = to - from;
-    if(span <= 4){
-      const arr = [];
-      for(let n = from; n <= to; n++) arr.push(n);
-      return arr;
-    }
-    const fracs = [0, 0.25, 0.5, 0.75, 1];
-    const set = new Set(fracs.map(f => from + Math.round(span * f)));
-    return Array.from(set).sort((a, b) => a - b);
-  }
-
-  // Right button reflects whether there's a freshly-drawn, not-yet-saved
-  // box to confirm, or whether the reader is just browsing an already-
-  // saved region and can simply finish previewing.
-  function updateEpubCropActionsUI(){
-    const hasBox = !epubCropBox.hidden;
-    epubCropActions.hidden = !hasBox;
-    epubCropRedoBtn.hidden = !hasBox;
-    epubCropConfirmBtn.textContent = epubCropPendingNew ? "تأكيد هذا التحديد" : "تم ✓ إغلاق المعاينة";
-  }
-  function updateEpubPreviewLabel(){
-    const n = epubSamplePages[epubSampleIdx];
-    epubPreviewLabel.textContent = `معاينة: صفحة ${n} (${epubSampleIdx + 1} من ${epubSamplePages.length})`;
-    epubPreviewPrevBtn.disabled = epubSampleIdx === 0;
-    epubPreviewNextBtn.disabled = epubSampleIdx === epubSamplePages.length - 1;
-  }
-
-  async function loadEpubCropPage(pageNum){
-    epubCropImgWrap.querySelectorAll("canvas").forEach(c => c.remove());
-    epubCropBox.hidden = true;
-    epubCropPendingNew = false;
-    epubCropActions.hidden = true;
-    epubCropSourceCanvas = null;
-    updateEpubPreviewLabel();
-    try{
-      const canvas = await renderQuoteSourceCanvas(pageNum);
-      epubCropSourceCanvas = canvas;
-      epubCropImgWrap.insertBefore(canvas, epubCropBox);
-      fitEpubCropCanvas();
-      if(epubCropFrac){
-        showEpubCropBox(epubCropFrac);
-        updateEpubCropActionsUI();
-      }
-    }catch(err){
-      console.error("epub crop page render failed", err);
-      showToast("تعذر تحميل الصفحة");
-      closeEpubCrop();
-    }
-  }
-
-  async function openEpubCrop(){
-    let from = parseInt(toWesternDigits(epubFromInput.value), 10);
-    let to = parseInt(toWesternDigits(epubToInput.value), 10);
-    if(!from || isNaN(from)) from = 1;
-    if(!to || isNaN(to)) to = numPages;
-    from = Math.max(1, Math.min(from, numPages));
-    to = Math.max(from, Math.min(to, numPages));
-    epubSamplePages = computeEpubSamplePages(from, to);
-    epubSampleIdx = 0;
-    epubPreviewNav.hidden = epubSamplePages.length <= 1;
-    epubCropOverlay.classList.add("open");
-    await prepareEpubCropFitScale();
-    await loadEpubCropPage(epubSamplePages[0]);
-  }
-  function closeEpubCrop(){
-    epubCropOverlay.classList.remove("open");
-    epubCropImgWrap.querySelectorAll("canvas").forEach(c => c.remove());
-    epubCropSourceCanvas = null;
-    epubCropDragging = false;
-  }
-  epubDefineCropBtn.addEventListener("click", openEpubCrop);
-  epubCropCancelBtn.addEventListener("click", closeEpubCrop);
-  epubPreviewPrevBtn.addEventListener("click", ()=>{
-    if(epubSampleIdx > 0){ epubSampleIdx--; loadEpubCropPage(epubSamplePages[epubSampleIdx]); }
-  });
-  epubPreviewNextBtn.addEventListener("click", ()=>{
-    if(epubSampleIdx < epubSamplePages.length - 1){ epubSampleIdx++; loadEpubCropPage(epubSamplePages[epubSampleIdx]); }
-  });
-
-  function epubClientToWrapPoint(clientX, clientY){
-    const rect = epubCropImgWrap.getBoundingClientRect();
-    return {
-      x: Math.max(0, Math.min(clientX - rect.left, rect.width)),
-      y: Math.max(0, Math.min(clientY - rect.top, rect.height))
-    };
-  }
-  epubCropImgWrap.addEventListener("pointerdown", (e)=>{
-    if(!epubCropSourceCanvas) return;
-    epubCropDragging = true;
-    epubCropDragStart = epubClientToWrapPoint(e.clientX, e.clientY);
-    epubCropBox.hidden = false;
-    epubCropActions.hidden = true;
-    epubCropBox.style.left = epubCropDragStart.x + "px";
-    epubCropBox.style.top = epubCropDragStart.y + "px";
-    epubCropBox.style.width = "0px";
-    epubCropBox.style.height = "0px";
-    try{ epubCropImgWrap.setPointerCapture(e.pointerId); }catch(err){}
-    e.preventDefault();
-  });
-  epubCropImgWrap.addEventListener("pointermove", (e)=>{
-    if(!epubCropDragging) return;
-    const p = epubClientToWrapPoint(e.clientX, e.clientY);
-    const left = Math.min(epubCropDragStart.x, p.x);
-    const top = Math.min(epubCropDragStart.y, p.y);
-    const width = Math.abs(p.x - epubCropDragStart.x);
-    const height = Math.abs(p.y - epubCropDragStart.y);
-    epubCropBox.style.left = left + "px";
-    epubCropBox.style.top = top + "px";
-    epubCropBox.style.width = width + "px";
-    epubCropBox.style.height = height + "px";
-    e.preventDefault();
-  });
-  function finishEpubCropDrag(){
-    if(!epubCropDragging) return;
-    epubCropDragging = false;
-    const width = parseFloat(epubCropBox.style.width) || 0;
-    const height = parseFloat(epubCropBox.style.height) || 0;
-    if(width < 10 || height < 10){
-      // Too small to be deliberate — fall back to whatever was already
-      // saved (if anything), rather than leaving a stray empty box.
-      if(epubCropFrac){ showEpubCropBox(epubCropFrac); epubCropPendingNew = false; updateEpubCropActionsUI(); }
-      else{ epubCropBox.hidden = true; epubCropActions.hidden = true; }
-      return;
-    }
-    epubCropPendingNew = true;
-    updateEpubCropActionsUI();
-  }
-  epubCropImgWrap.addEventListener("pointerup", finishEpubCropDrag);
-  epubCropImgWrap.addEventListener("pointercancel", finishEpubCropDrag);
-
-  epubCropRedoBtn.addEventListener("click", ()=>{
-    epubCropBox.hidden = true;
-    epubCropPendingNew = false;
-    epubCropActions.hidden = true;
-  });
-  epubCropConfirmBtn.addEventListener("click", ()=>{
-    if(!epubCropPendingNew){ closeEpubCrop(); return; }
-    if(!epubCropSourceCanvas || epubCropBox.hidden) return;
-    const dispW = epubCropSourceCanvas.clientWidth, dispH = epubCropSourceCanvas.clientHeight;
-    const left = parseFloat(epubCropBox.style.left) || 0;
-    const top = parseFloat(epubCropBox.style.top) || 0;
-    const width = parseFloat(epubCropBox.style.width) || 0;
-    const height = parseFloat(epubCropBox.style.height) || 0;
-    epubCropFrac = {
-      left: left / dispW, top: top / dispH,
-      width: width / dispW, height: height / dispH
-    };
-    epubCropStatus.textContent = "✓ تم تحديد منطقة النص";
-    epubStartBtn.disabled = false;
-    epubCropPendingNew = false;
-    // Nothing to compare it against when there's only one sample page —
-    // the confirm/done split only earns its keep once there's a second
-    // page to flip to, so just finish immediately in that case.
-    if(epubSamplePages.length <= 1){ closeEpubCrop(); return; }
-    updateEpubCropActionsUI();
-  });
-
-  let epubPendingResumeJob = null;
-  function reopenEpubProgress(){
-    settingsPanel.classList.remove("open");
-    epubFloatingProgress.hidden = true;
-    epubSetupOverlay.classList.add("open");
-  }
-  async function openEpubSetup(){
-    if(!pdfDoc){ showToast("افتح كتابًا أولًا"); return; }
-    if(epubConverting){ reopenEpubProgress(); return; }
-    settingsPanel.classList.remove("open");
-    epubFromInput.value = 1;
-    epubToInput.value = numPages;
-    // epubCropFrac is intentionally NOT reset here — once defined for a
-    // book, the same text region applies to converting any other range
-    // of it too, so the reader shouldn't have to redraw it every time.
-    // It's cleared in resetAll() when a different book is opened instead.
-    epubCropStatus.textContent = epubCropFrac ? "✓ تم تحديد منطقة النص" : "لم تُحدَّد بعد — مطلوبة قبل البدء";
-    epubStartBtn.disabled = !epubCropFrac;
-    epubStartBtn.hidden = false;
-    epubProgressWrap.hidden = true;
-    epubConverting = false;
-    epubCancelRequested = false;
-    epubSetupOverlay.classList.add("open");
-
-    epubPendingResumeJob = currentBookId ? await loadEpubJob(currentBookId) : null;
-    if(epubPendingResumeJob){
-      epubResumeInfo.textContent =
-        `توقف تحويل صفحات ${epubPendingResumeJob.from}–${epubPendingResumeJob.to} عند الصفحة ${epubPendingResumeJob.nextPage - 1}.`;
-      epubResumeBanner.hidden = false;
-      epubSetupForm.hidden = true;
-      epubSetupBtnrow.hidden = true;
-    } else {
-      epubResumeBanner.hidden = true;
-      epubSetupForm.hidden = false;
-      epubSetupBtnrow.hidden = false;
-    }
-  }
-  function closeEpubSetup(){ epubSetupOverlay.classList.remove("open"); }
-  epubBtn.addEventListener("click", openEpubSetup);
-  epubSetupCancelBtn.addEventListener("click", ()=>{
-    if(epubConverting){ epubCancelRequested = true; return; }
-    closeEpubSetup();
-  });
-  epubResumeDiscardBtn.addEventListener("click", async ()=>{
-    if(currentBookId) await deleteEpubJob(currentBookId);
-    epubPendingResumeJob = null;
-    epubResumeBanner.hidden = true;
-    epubSetupForm.hidden = false;
-    epubSetupBtnrow.hidden = false;
-  });
-  epubResumeBtn.addEventListener("click", ()=>{
-    if(!epubPendingResumeJob) return;
-    const job = epubPendingResumeJob;
-    epubResumeBanner.hidden = true;
-    epubSetupBtnrow.hidden = false;
-    runEpubConversion(job.from, job.to, job.cropFrac, job);
-  });
-  epubSetupOverlay.addEventListener("click", (e)=>{
-    if(e.target === epubSetupOverlay && !epubConverting) closeEpubSetup();
-  });
-
-  // Minimizing lets the reader keep scrolling/reading the open book while
-  // the OCR (which already runs in its own worker thread) keeps going in
-  // this same tab — it does NOT survive switching to another app, since
-  // iOS Safari suspends a backgrounded tab's JS entirely; auto-resume
-  // (saveEpubJob, above) is what covers that case instead.
-  epubMinimizeBtn.addEventListener("click", ()=>{
-    closeEpubSetup();
-    epubFloatingProgress.hidden = false;
-  });
-  epubFloatingReopenBtn.addEventListener("click", reopenEpubProgress);
-  epubFloatingProgress.addEventListener("click", (e)=>{
-    if(e.target !== epubFloatingStopBtn) reopenEpubProgress();
-  });
-  epubFloatingStopBtn.addEventListener("click", (e)=>{
-    e.stopPropagation();
-    epubCancelRequested = true;
-    setEpubProgressText("⏳ جارٍ الإيقاف...");
-  });
-
-  function escapeXml(s){
-    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;").replace(/'/g, "&apos;");
-  }
-  let fflatePromise = null;
-  function loadFflate(){
-    if(!fflatePromise) fflatePromise = window.fflate ? Promise.resolve() : loadScript("vendor/fflate.min.js");
-    return fflatePromise;
-  }
-  function extractParagraphsArray(blocks){
-    const paras = [];
-    (blocks || []).forEach(block=>{
-      (block.paragraphs || []).forEach(para=>{
-        const lines = (para.lines || []).map(l => (l.text || "").trim()).filter(Boolean);
-        const joined = lines.join(" ").replace(/\s+/g, " ").trim();
-        if(joined) paras.push(joined);
-      });
-    });
-    return paras;
-  }
-  async function renderEpubCropCanvas(n, cropFrac){
-    const page = await getPageCached(n);
-    const natural = page.getViewport({ scale: 1 });
-    const scale = EPUB_SRC_WIDTH / natural.width;
-    const viewport = page.getViewport({ scale });
-    const full = document.createElement("canvas");
-    full.width = Math.round(viewport.width);
-    full.height = Math.round(viewport.height);
-    const fctx = full.getContext("2d");
-    fctx.fillStyle = "#ffffff";
-    fctx.fillRect(0, 0, full.width, full.height);
-    await page.render({ canvasContext: fctx, viewport }).promise;
-
-    const cx = Math.max(0, Math.round(cropFrac.left * full.width));
-    const cy = Math.max(0, Math.round(cropFrac.top * full.height));
-    const cw = Math.max(1, Math.min(full.width - cx, Math.round(cropFrac.width * full.width)));
-    const ch = Math.max(1, Math.min(full.height - cy, Math.round(cropFrac.height * full.height)));
-    const crop = document.createElement("canvas");
-    crop.width = cw; crop.height = ch;
-    crop.getContext("2d").drawImage(full, cx, cy, cw, ch, 0, 0, cw, ch);
-    full.width = 0; full.height = 0;
-    return crop;
-  }
-  function buildEpubChapterXhtml(title, startPage, pagesParagraphs){
-    // A plain-text marker before each source page's paragraphs — no CSS
-    // class, so it shows up the same way in any EPUB reader (including
-    // third-party ones that ignore our stylesheet), not just this app's.
-    const body = pagesParagraphs
-      .map((paras, i) => {
-        if(!paras.length) return "";
-        const marker = `<p>— صفحة ${startPage + i} —</p>`;
-        return marker + "\n" + paras.map(p => `<p>${escapeXml(p)}</p>`).join("\n");
-      })
-      .filter(Boolean)
-      .join("\n");
-    return `<?xml version="1.0" encoding="UTF-8"?>
-<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="ar" lang="ar" dir="rtl">
-<head><title>${escapeXml(title)}</title><link rel="stylesheet" type="text/css" href="../styles.css"/></head>
-<body>
-${body || "<p></p>"}
-</body>
-</html>`;
-  }
-  function randomUuid(){
-    // Not cryptographically significant — just needs to be unique enough
-    // to identify this one generated file.
-    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c=>{
-      const r = Math.random() * 16 | 0;
-      const v = c === "x" ? r : (r & 0x3 | 0x8);
-      return v.toString(16);
-    });
-  }
-  async function buildEpubBlob(chapters, bookTitle){
-    await loadFflate();
-    const enc = fflate.strToU8;
-    const files = {};
-    // The EPUB mimetype entry must come first and be stored uncompressed
-    // (level 0) — this is how e-readers identify the archive as an EPUB
-    // before parsing anything else inside it.
-    files["mimetype"] = [enc("application/epub+zip"), { level: 0 }];
-    files["META-INF/container.xml"] = enc(
-`<?xml version="1.0" encoding="UTF-8"?>
-<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
-  <rootfiles>
-    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
-  </rootfiles>
-</container>`);
-    files["OEBPS/styles.css"] = enc(
-`body{ font-family: serif; line-height: 1.7; margin: 1em; }
-p{ margin: 0 0 1em 0; text-align: justify; text-indent: 0; }`);
-
-    const manifestItems = [], spineItems = [], navItems = [], navPoints = [];
-    chapters.forEach((ch, i)=>{
-      const id = "chap" + (i + 1);
-      const fname = `text/chapter${i + 1}.xhtml`;
-      const title = `صفحات ${ch.startPage}–${ch.endPage}`;
-      files["OEBPS/" + fname] = enc(buildEpubChapterXhtml(title, ch.startPage, ch.pages));
-      manifestItems.push(`    <item id="${id}" href="${fname}" media-type="application/xhtml+xml"/>`);
-      spineItems.push(`    <itemref idref="${id}"/>`);
-      navItems.push(`<li><a href="${fname}">${escapeXml(title)}</a></li>`);
-      navPoints.push(
-`    <navPoint id="np${i + 1}" playOrder="${i + 1}">
-      <navLabel><text>${escapeXml(title)}</text></navLabel>
-      <content src="${fname}"/>
-    </navPoint>`);
-    });
-
-    files["OEBPS/nav.xhtml"] = enc(
-`<?xml version="1.0" encoding="UTF-8"?>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="ar" lang="ar" dir="rtl">
-<head><title>الفهرس</title></head>
-<body>
-<nav epub:type="toc" id="toc"><h1>الفهرس</h1><ol>
-${navItems.join("\n")}
-</ol></nav>
-</body>
-</html>`);
-
-    const bookId = "urn:uuid:" + randomUuid();
-    files["OEBPS/toc.ncx"] = enc(
-`<?xml version="1.0" encoding="UTF-8"?>
-<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
-  <head><meta name="dtb:uid" content="${bookId}"/></head>
-  <docTitle><text>${escapeXml(bookTitle)}</text></docTitle>
-  <navMap>
-${navPoints.join("\n")}
-  </navMap>
-</ncx>`);
-
-    const modified = new Date().toISOString().replace(/\.\d+Z$/, "Z");
-    files["OEBPS/content.opf"] = enc(
-`<?xml version="1.0" encoding="UTF-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="BookId" xml:lang="ar">
-  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-    <dc:identifier id="BookId">${bookId}</dc:identifier>
-    <dc:title>${escapeXml(bookTitle)}</dc:title>
-    <dc:language>ar</dc:language>
-    <meta property="dcterms:modified">${modified}</meta>
-  </metadata>
-  <manifest>
-    <item id="nav" href="nav.xhtml" properties="nav" media-type="application/xhtml+xml"/>
-    <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
-    <item id="css" href="styles.css" media-type="text/css"/>
-${manifestItems.join("\n")}
-  </manifest>
-  <spine page-progression-direction="rtl" toc="ncx">
-${spineItems.join("\n")}
-  </spine>
-</package>`);
-
-    const zipped = fflate.zipSync(files, { level: 6, mtime: new Date() });
-    return new Blob([zipped], { type: "application/epub+zip" });
-  }
-  function downloadBlob(blob, filename){
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(()=> URL.revokeObjectURL(url), 10000);
-  }
-
-  function setEpubProgressText(text){
-    epubProgressText.textContent = text;
-    epubFloatingProgressText.textContent = text;
-  }
-
-  // Progress is persisted after every single page (not just at chapter
-  // boundaries) — an interruption from iOS backgrounding the tab gives no
-  // chance to run cleanup code, so whatever was last written to
-  // IndexedDB IS the recovery point. resumeJob (if given) carries
-  // everything needed to continue exactly where a previous run left off:
-  // completed chapters, the in-progress chapter's pages so far, and the
-  // next page to process.
-  async function runEpubConversion(from, to, cropFrac, resumeJob){
-    if(!pdfDoc || !currentBookId) return;
-    epubConverting = true;
-    epubCancelRequested = false;
-    epubSetupForm.hidden = true;
-    epubProgressWrap.hidden = false;
-    // Both disabled (so a native click is blocked even if something makes
-    // the button visible again) and hidden (so it isn't just greyed out —
-    // a disabled .tbtn still looks fully active without the CSS override
-    // below).
-    epubStartBtn.disabled = true;
-    epubStartBtn.hidden = true;
-    epubSetupCancelBtn.textContent = "إيقاف";
-
-    try{
-      const total = to - from + 1;
-      const chapters = resumeJob ? resumeJob.chapters.slice() : [];
-      let chunkPages = resumeJob && resumeJob.pendingChunkPages ? resumeJob.pendingChunkPages.slice() : [];
-      let chunkStart = resumeJob && resumeJob.pendingChunkStart != null ? resumeJob.pendingChunkStart : from;
-      const startPage = resumeJob ? resumeJob.nextPage : from;
-
-      for(let n = startPage; n <= to; n++){
-        if(epubCancelRequested) break;
-        setEpubProgressText(`⏳ جارٍ التحويل... ${n - from + 1} / ${total}`);
-        const crop = await renderEpubCropCanvas(n, cropFrac);
-        const worker = await ensureOcrWorker();
-        const { data } = await worker.recognize(crop, {}, { text: true, blocks: true });
-        crop.width = 0; crop.height = 0;
-        chunkPages.push(extractParagraphsArray(data.blocks));
-
-        if(chunkPages.length >= EPUB_PAGES_PER_FILE || n === to){
-          chapters.push({ startPage: chunkStart, endPage: n, pages: chunkPages });
-          chunkPages = [];
-          chunkStart = n + 1;
-        }
-        await saveEpubJob({
-          bookId: currentBookId, from, to, cropFrac, chapters,
-          pendingChunkPages: chunkPages, pendingChunkStart: chunkStart,
-          nextPage: n + 1, createdAt: Date.now()
-        });
-        if(n % 2 === 0) await new Promise(r => setTimeout(r, 0)); // let the progress text repaint
-      }
-
-      if(epubCancelRequested){
-        showToast("تم إيقاف التحويل — يمكنك استكماله لاحقًا من نفس المكان");
-      } else {
-        setEpubProgressText("⏳ جارٍ تجهيز الملف...");
-        await new Promise(r => setTimeout(r, 0));
-        const blob = await buildEpubBlob(chapters, currentBookName || "كتاب");
-        downloadBlob(blob, `${currentBookName || "book"}.epub`);
-        await deleteEpubJob(currentBookId);
-        showToast("تم تجهيز ملف EPUB للتنزيل");
-      }
-      closeEpubSetup();
-    }catch(err){
-      // Progress already saved through the last completed page — left in
-      // place so the next attempt can resume instead of starting over.
-      console.error("epub conversion failed", err);
-      showToast("تعذر تحويل الكتاب إلى EPUB — يمكن استكماله لاحقًا");
-    }finally{
-      epubConverting = false;
-      epubCancelRequested = false;
-      epubSetupCancelBtn.textContent = "إلغاء";
-      epubStartBtn.disabled = false;
-      epubStartBtn.hidden = false;
-      epubFloatingProgress.hidden = true;
-    }
-  }
-
-  epubStartBtn.addEventListener("click", ()=>{
-    if(!pdfDoc || !epubCropFrac || epubConverting) return;
-    let from = parseInt(toWesternDigits(epubFromInput.value), 10);
-    let to = parseInt(toWesternDigits(epubToInput.value), 10);
-    if(!from || isNaN(from)) from = 1;
-    if(!to || isNaN(to)) to = numPages;
-    from = Math.max(1, Math.min(from, numPages));
-    to = Math.max(from, Math.min(to, numPages));
-    runEpubConversion(from, to, epubCropFrac, null);
-  });
-
-  // ---------- EPUB reader (open and read any .epub file in-app) ----------
-  function generateEpubId(){
-    return "e" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-  }
-  async function saveEpubBookData(id, name, size, data){
-    try{
-      await idbPut("epubbooks", { id, name, size, savedAt: Date.now() });
-      await idbPut("epubbookcontent", { id, data });
-    }catch(e){
-      console.error("saveEpubBookData failed", e);
-      showToast("تعذر حفظ نسخة من كتاب EPUB");
-    }
-  }
-  async function loadEpubBookData(id){
-    const [info, content] = await Promise.all([idbGet("epubbooks", id), idbGet("epubbookcontent", id)]);
-    if(!info || !content) return null;
-    return { id, name: info.name, size: info.size, data: content.data };
-  }
-  async function listEpubBooks(){
-    const infos = await idbGetAll("epubbooks");
-    return infos.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
-  }
-  async function deleteEpubBook(id){
-    await idbDelete("epubbooks", id);
-    await idbDelete("epubbookcontent", id);
-    await idbDelete("epubmeta", id);
-  }
-  async function saveEpubMeta(id, scrollFrac){
-    try{ await idbPut("epubmeta", { id, scrollFrac, updatedAt: Date.now() }); }
-    catch(e){ console.error("saveEpubMeta failed", e); }
-  }
-  async function loadEpubMeta(id){ return idbGet("epubmeta", id); }
-
-  // Allowlist sanitizer for arbitrary (possibly untrusted) EPUB content —
-  // an .epub is just a zip of HTML, so a file from outside this app could
-  // contain scripts, event-handler attributes, or similar. Walks the
-  // parsed DOM itself (not a regex/string pass) and keeps only a small
-  // set of structural tags, unwrapping anything else to keep its safe
-  // text content without the wrapping element; strips every attribute
-  // except an explicit per-tag allowlist, and only allows http(s) links.
-  // Images are dropped entirely (no src is kept) — extracting embedded
-  // image bytes from the zip is a reasonable future addition, not needed
-  // for the primarily-text OCR output this app itself produces.
-  const EPUB_ALLOWED_TAGS = new Set([
-    "P","DIV","SPAN","BR","H1","H2","H3","H4","H5","H6","EM","I","STRONG","B","U",
-    "BLOCKQUOTE","UL","OL","LI","A","SUP","SUB","HR","TABLE","THEAD","TBODY","TR","TD","TH"
-  ]);
-  // These never get their text content kept either — unlike an
-  // unrecognized-but-harmless wrapper tag (where unwrapping and keeping
-  // the text makes sense), a <script>/<style> body was never meant to be
-  // read as prose, so it's dropped along with the element itself.
-  const EPUB_STRIP_ENTIRELY_TAGS = new Set([
-    "SCRIPT","STYLE","IFRAME","OBJECT","EMBED","NOSCRIPT","TEMPLATE",
-    "FORM","INPUT","BUTTON","SELECT","TEXTAREA","SVG","AUDIO","VIDEO","CANVAS"
-  ]);
-  const EPUB_ALLOWED_ATTRS = { A: ["href"] };
-  function sanitizeEpubNode(node){
-    Array.from(node.childNodes).forEach(child=>{
-      if(child.nodeType === Node.ELEMENT_NODE){
-        const tag = child.tagName;
-        if(EPUB_STRIP_ENTIRELY_TAGS.has(tag)){
-          node.removeChild(child);
-          return;
-        }
-        if(!EPUB_ALLOWED_TAGS.has(tag)){
-          sanitizeEpubNode(child);
-          while(child.firstChild) node.insertBefore(child.firstChild, child);
-          node.removeChild(child);
-          return;
-        }
-        const allowed = EPUB_ALLOWED_ATTRS[tag] || [];
-        Array.from(child.attributes).forEach(attr=>{
-          if(!allowed.includes(attr.name.toLowerCase())) child.removeAttribute(attr.name);
-        });
-        if(tag === "A"){
-          const href = child.getAttribute("href") || "";
-          if(!/^https?:\/\//i.test(href)) child.removeAttribute("href");
-          else{ child.setAttribute("target", "_blank"); child.setAttribute("rel", "noopener noreferrer"); }
-        }
-        sanitizeEpubNode(child);
-      } else if(child.nodeType !== Node.TEXT_NODE){
-        node.removeChild(child); // comments, processing instructions, etc.
-      }
-    });
-  }
-  function sanitizeEpubHtml(html){
-    const doc = new DOMParser().parseFromString("<div>" + html + "</div>", "text/html");
-    const root = doc.body.firstChild;
-    if(!root) return "";
-    sanitizeEpubNode(root);
-    return root.innerHTML;
-  }
-
-  async function parseEpubFile(arrayBuffer){
-    await loadFflate();
-    const files = fflate.unzipSync(new Uint8Array(arrayBuffer));
-    const decoder = new TextDecoder("utf-8");
-
-    const containerBytes = files["META-INF/container.xml"];
-    if(!containerBytes) throw new Error("ليس ملف EPUB صالحًا (container.xml مفقود)");
-    const containerDoc = new DOMParser().parseFromString(decoder.decode(containerBytes), "application/xml");
-    const rootfileEl = containerDoc.getElementsByTagName("rootfile")[0];
-    if(!rootfileEl) throw new Error("لا يوجد rootfile في container.xml");
-    const opfPath = rootfileEl.getAttribute("full-path");
-    const opfDir = opfPath.includes("/") ? opfPath.slice(0, opfPath.lastIndexOf("/") + 1) : "";
-
-    const opfBytes = files[opfPath];
-    if(!opfBytes) throw new Error("ملف content.opf غير موجود");
-    const opfDoc = new DOMParser().parseFromString(decoder.decode(opfBytes), "application/xml");
-
-    const manifest = {};
-    Array.from(opfDoc.getElementsByTagName("item")).forEach(item=>{
-      manifest[item.getAttribute("id")] = item.getAttribute("href");
-    });
-    const titleEl = opfDoc.getElementsByTagName("dc:title")[0];
-    const title = (titleEl && titleEl.textContent.trim()) || "كتاب";
-
-    const spineIds = Array.from(opfDoc.getElementsByTagName("itemref")).map(x => x.getAttribute("idref"));
-    const chapterPaths = spineIds.map(id => manifest[id]).filter(Boolean).map(href => opfDir + href);
-
-    const chapters = [];
-    for(const chPath of chapterPaths){
-      const bytes = files[chPath];
-      if(!bytes) continue;
-      const xhtml = decoder.decode(bytes);
-      let doc;
-      try{ doc = new DOMParser().parseFromString(xhtml, "application/xhtml+xml"); }
-      catch(e){ doc = null; }
-      if(!doc || doc.getElementsByTagName("parsererror").length){
-        doc = new DOMParser().parseFromString(xhtml, "text/html");
-      }
-      const body = doc.querySelector("body") || doc.documentElement;
-      const sanitized = sanitizeEpubHtml(body ? body.innerHTML : "");
-      if(sanitized.trim()) chapters.push(sanitized);
-    }
-    if(!chapters.length) throw new Error("لم يُعثر على فصول قابلة للقراءة في هذا الملف");
-    return { title, chapters };
-  }
-
-  // ---------- EPUB reader state/UI ----------
-  let currentEpubId = null;
-  let currentEpubTitle = "";
-  let epubFontSize = loadSetting("epubFontSize", 20);
-  let epubTextColor = loadSetting("epubTextColor", "#26241f");
-  let epubBgColor = loadSetting("epubBgColor", "#f2f1ec");
-  let epubScrollSaveTimer = null;
-
-  const EPUB_FONT_MIN = 14, EPUB_FONT_MAX = 36, EPUB_FONT_STEP = 1;
-  epubFontSize = Math.max(EPUB_FONT_MIN, Math.min(EPUB_FONT_MAX, epubFontSize));
-  epubFontRange.value = epubFontSize;
-  epubColorInput.value = epubTextColor;
-  epubBgInput.value = epubBgColor;
-  function applyEpubStyleVars(){
-    epubReaderContent.style.setProperty("--epub-size", epubFontSize + "px");
-    epubReaderContent.style.setProperty("--epub-color", epubTextColor);
-    epubReaderScroll.style.setProperty("--epub-bg", epubBgColor);
-  }
-  applyEpubStyleVars();
-
-  function renderEpubChapters(chapters){
-    epubReaderContent.innerHTML = "";
-    const frag = document.createDocumentFragment();
-    chapters.forEach((html, i)=>{
-      if(i > 0){
-        const hr = document.createElement("hr");
-        hr.className = "epub-chapter-sep";
-        frag.appendChild(hr);
-      }
-      const section = document.createElement("div");
-      section.innerHTML = html;
-      frag.appendChild(section);
-    });
-    epubReaderContent.appendChild(frag);
-    resetEpubSearch();
-  }
-
-  // ---------- In-reader text search ----------
-  let epubSearchMatches = [];
-  let epubSearchIndex = -1;
-  let epubSearchDebounceTimer = null;
-  function clearEpubSearchHighlights(){
-    epubReaderContent.querySelectorAll(".epub-search-mark").forEach(mark=>{
-      mark.replaceWith(document.createTextNode(mark.textContent));
-    });
-    epubReaderContent.normalize();
-    epubSearchMatches = [];
-    epubSearchIndex = -1;
-  }
-  function resetEpubSearch(){
-    epubSearchMatches = [];
-    epubSearchIndex = -1;
-    epubSearchInput.value = "";
-    epubSearchCount.textContent = "";
-    epubReaderSearchPanel.hidden = true;
-  }
-  function updateEpubSearchCount(){
-    epubSearchCount.textContent = epubSearchMatches.length
-      ? `${epubSearchIndex + 1} / ${epubSearchMatches.length}`
-      : (epubSearchInput.value ? "0" : "");
-  }
-  function focusEpubSearchMatch(){
-    epubSearchMatches.forEach(m => m.classList.remove("current"));
-    const mark = epubSearchMatches[epubSearchIndex];
-    if(!mark) return;
-    mark.classList.add("current");
-    mark.scrollIntoView({ block: "center", behavior: "smooth" });
-  }
-  function runEpubSearch(query){
-    clearEpubSearchHighlights();
-    if(!query){ updateEpubSearchCount(); return; }
-    const q = query.toLowerCase();
-    const walker = document.createTreeWalker(epubReaderContent, NodeFilter.SHOW_TEXT, null);
-    const textNodes = [];
-    let node;
-    while((node = walker.nextNode())) textNodes.push(node);
-    textNodes.forEach(tn=>{
-      const text = tn.nodeValue;
-      const lower = text.toLowerCase();
-      if(!lower.includes(q)) return;
-      const frag = document.createDocumentFragment();
-      let i = 0, idx;
-      while((idx = lower.indexOf(q, i)) !== -1){
-        if(idx > i) frag.appendChild(document.createTextNode(text.slice(i, idx)));
-        const mark = document.createElement("mark");
-        mark.className = "epub-search-mark";
-        mark.textContent = text.slice(idx, idx + q.length);
-        frag.appendChild(mark);
-        i = idx + q.length;
-      }
-      if(i < text.length) frag.appendChild(document.createTextNode(text.slice(i)));
-      tn.parentNode.replaceChild(frag, tn);
-    });
-    epubSearchMatches = Array.from(epubReaderContent.querySelectorAll(".epub-search-mark"));
-    epubSearchIndex = epubSearchMatches.length ? 0 : -1;
-    updateEpubSearchCount();
-    if(epubSearchIndex >= 0) focusEpubSearchMatch();
-  }
-  function epubSearchStep(delta){
-    if(!epubSearchMatches.length) return;
-    epubSearchIndex = (epubSearchIndex + delta + epubSearchMatches.length) % epubSearchMatches.length;
-    focusEpubSearchMatch();
-    updateEpubSearchCount();
-  }
-  epubReaderSearchBtn.addEventListener("click", ()=>{
-    epubReaderSettingsPanel.hidden = true;
-    epubReaderSearchPanel.hidden = !epubReaderSearchPanel.hidden;
-    if(!epubReaderSearchPanel.hidden) epubSearchInput.focus();
-  });
-  epubSearchInput.addEventListener("input", ()=>{
-    clearTimeout(epubSearchDebounceTimer);
-    epubSearchDebounceTimer = setTimeout(()=> runEpubSearch(epubSearchInput.value.trim()), 200);
-  });
-  epubSearchInput.addEventListener("keydown", (e)=>{
-    if(e.key === "Enter"){ e.preventDefault(); epubSearchStep(e.shiftKey ? -1 : 1); }
-  });
-  epubSearchPrevBtn.addEventListener("click", ()=> epubSearchStep(-1));
-  epubSearchNextBtn.addEventListener("click", ()=> epubSearchStep(1));
-
-  async function openEpubReaderFromBytes(data, name, id){
-    try{
-      const { title, chapters } = await parseEpubFile(data);
-      currentEpubId = id || null;
-      currentEpubTitle = title || (name || "كتاب").replace(/\.epub$/i, "");
-      epubReaderTitle.textContent = currentEpubTitle;
-      renderEpubChapters(chapters);
-      epubReaderOverlay.classList.add("open");
-      epubReaderScroll.scrollTop = 0;
-      if(currentEpubId){
-        const meta = await loadEpubMeta(currentEpubId);
-        if(meta && meta.scrollFrac){
-          requestAnimationFrame(()=>{
-            epubReaderScroll.scrollTop = meta.scrollFrac * (epubReaderScroll.scrollHeight - epubReaderScroll.clientHeight);
-          });
-        }
-      }
-      return true;
-    }catch(err){
-      console.error("epub open failed", err);
-      showToast("تعذر فتح هذا الملف — تأكد أنه EPUB صالح");
-      return false;
-    }
-  }
-  function closeEpubReader(){
-    epubReaderOverlay.classList.remove("open");
-    epubReaderSettingsPanel.hidden = true;
-    resetEpubSearch();
-    epubReaderContent.innerHTML = "";
-    currentEpubId = null;
-  }
-  epubReaderCloseBtn.addEventListener("click", closeEpubReader);
-  epubReaderSettingsBtn.addEventListener("click", ()=>{
-    epubReaderSearchPanel.hidden = true;
-    epubReaderSettingsPanel.hidden = !epubReaderSettingsPanel.hidden;
-  });
-  epubReaderScroll.addEventListener("scroll", ()=>{
-    if(!currentEpubId) return;
-    clearTimeout(epubScrollSaveTimer);
-    epubScrollSaveTimer = setTimeout(()=>{
-      const max = epubReaderScroll.scrollHeight - epubReaderScroll.clientHeight;
-      const frac = max > 0 ? epubReaderScroll.scrollTop / max : 0;
-      saveEpubMeta(currentEpubId, frac);
-    }, 600);
-  });
-
-  function updateEpubFont(val){
-    epubFontSize = Math.max(EPUB_FONT_MIN, Math.min(EPUB_FONT_MAX, Math.round(val)));
-    epubFontRange.value = epubFontSize;
-    saveSetting("epubFontSize", epubFontSize);
-    applyEpubStyleVars();
-  }
-  epubFontRange.addEventListener("input", ()=> updateEpubFont(parseInt(epubFontRange.value, 10)));
-  epubFontMinus.addEventListener("click", ()=> updateEpubFont(epubFontSize - EPUB_FONT_STEP));
-  epubFontPlus.addEventListener("click", ()=> updateEpubFont(epubFontSize + EPUB_FONT_STEP));
-  epubColorInput.addEventListener("input", ()=>{
-    epubTextColor = epubColorInput.value;
-    saveSetting("epubTextColor", epubTextColor);
-    applyEpubStyleVars();
-  });
-  epubBgInput.addEventListener("input", ()=>{
-    epubBgColor = epubBgInput.value;
-    saveSetting("epubBgColor", epubBgColor);
-    applyEpubStyleVars();
-  });
-
-  // ---------- EPUB library ----------
-  function renderEpubLibraryItem(book){
-    const item = document.createElement("div");
-    item.className = "library-item" + (book.id === currentEpubId ? " current" : "");
-
-    const openBtn = document.createElement("button");
-    openBtn.type = "button";
-    openBtn.className = "library-item-btn";
-    const nameEl = document.createElement("div");
-    nameEl.className = "library-item-name";
-    nameEl.textContent = book.name || "كتاب";
-    const metaEl = document.createElement("div");
-    metaEl.className = "library-item-meta";
-    metaEl.textContent = formatBytes(book.size);
-    openBtn.appendChild(nameEl);
-    openBtn.appendChild(metaEl);
-    openBtn.addEventListener("click", ()=> openEpubBookFromLibrary(book));
-
-    const delBtn = document.createElement("button");
-    delBtn.type = "button";
-    delBtn.className = "library-delete-btn";
-    delBtn.title = "حذف";
-    delBtn.textContent = "🗑️";
-    delBtn.addEventListener("click", (e)=>{ e.stopPropagation(); openEpubDeleteConfirm(book); });
-
-    item.appendChild(openBtn);
-    item.appendChild(delBtn);
-    return item;
-  }
-  async function refreshEpubLibraryList(){
-    const books = await listEpubBooks();
-    epubLibraryList.innerHTML = "";
-    epubLibraryEmptyHint.hidden = books.length > 0;
-    books.forEach(b => epubLibraryList.appendChild(renderEpubLibraryItem(b)));
-  }
-  async function openEpubLibrary(){
-    settingsPanel.classList.remove("open");
-    await refreshEpubLibraryList();
-    epubLibraryOverlay.classList.add("open");
-  }
-  function closeEpubLibrary(){ epubLibraryOverlay.classList.remove("open"); }
-  epubLibraryBtn.addEventListener("click", openEpubLibrary);
-  epubLibraryCloseBtn.addEventListener("click", closeEpubLibrary);
-  epubLibraryOverlay.addEventListener("click", (e)=>{ if(e.target === epubLibraryOverlay) closeEpubLibrary(); });
-
-  async function openEpubBookFromLibrary(book){
-    closeEpubLibrary();
-    showToast("جارٍ فتح الكتاب…", 1200);
-    const rec = await loadEpubBookData(book.id);
-    if(!rec || !rec.data){
-      showToast("تعذر العثور على بيانات هذا الكتاب");
-      return;
-    }
-    await openEpubReaderFromBytes(rec.data, rec.name, book.id);
-  }
-
-  epubOpenNewBtn.addEventListener("click", ()=> epubFileInput.click());
-  epubFileInput.addEventListener("change", async (e)=>{
-    const f = e.target.files && e.target.files[0];
-    epubFileInput.value = "";
-    if(!f) return;
-    showToast("جارٍ فتح الملف…", 1500);
-    let buf;
-    try{ buf = await f.arrayBuffer(); }
-    catch(err){ console.error(err); showToast("تعذر قراءة الملف"); return; }
-    closeEpubLibrary();
-    const id = generateEpubId();
-    const opened = await openEpubReaderFromBytes(buf, f.name, id);
-    if(opened) await saveEpubBookData(id, f.name, buf.byteLength, buf);
-  });
-
-  let pendingDeleteEpubId = null;
-  function openEpubDeleteConfirm(book){
-    pendingDeleteEpubId = book.id;
-    epubDeleteHint.textContent = "«" + (book.name || "هذا الكتاب") + "» سيُحذف نهائيًا من هذا الجهاز.";
-    epubDeleteOverlay.classList.add("open");
-  }
-  function closeEpubDeleteConfirm(){
-    epubDeleteOverlay.classList.remove("open");
-    pendingDeleteEpubId = null;
-  }
-  epubDeleteCancelBtn.addEventListener("click", closeEpubDeleteConfirm);
-  epubDeleteOverlay.addEventListener("click", (e)=>{ if(e.target === epubDeleteOverlay) closeEpubDeleteConfirm(); });
-  epubDeleteConfirmBtn.addEventListener("click", async ()=>{
-    const id = pendingDeleteEpubId;
-    if(!id) return;
-    closeEpubDeleteConfirm();
-    await deleteEpubBook(id);
-    if(id === currentEpubId) closeEpubReader();
-    showToast("تم حذف الكتاب");
-    await refreshEpubLibraryList();
   });
 
   // ---------- Settings panel toggle ----------
@@ -3373,7 +2129,7 @@ ${spineItems.join("\n")}
 
   // ---------- Auto-scroll (speed) ----------
   function updateSpeedHint(){
-    speedHint.textContent = "السرعة: " + speedValue;
+    speedHint.textContent = speedValue;
   }
   function setSpeed(val){
     speedValue = Math.max(SPEED_MIN, Math.min(SPEED_MAX, Math.round(val)));
@@ -3453,25 +2209,49 @@ ${spineItems.join("\n")}
     totalSeconds = Math.max(0, Math.round(totalSeconds));
     const h = Math.floor(totalSeconds / 3600);
     const m = Math.round((totalSeconds % 3600) / 60);
-    if(h > 0) return h + "س " + m + "د";
-    if(m > 0) return m + "د";
+    if(h > 0) return h + " س " + m + " د";
+    if(m > 0) return m + " د";
     return "أقل من دقيقة";
   }
+  // Second line of the page indicator: percent read, plus the time left
+  // to the end at the current page size and auto-scroll speed.
   function updateEtaBadge(){
-    if(!pdfDoc){ etaBadge.hidden = true; return; }
-    const pxPerSec = speedPxPerSec();
+    if(!pdfDoc){ piSub.hidden = true; return; }
     const remainingPx = Math.max(0, viewer.scrollHeight - viewer.scrollTop - viewer.clientHeight);
-    if(pxPerSec <= 0){ etaBadge.hidden = true; return; }
-    etaBadge.hidden = false;
-    etaBadge.textContent = "⏳ متبقٍ " + formatDuration(remainingPx / pxPerSec);
+    piSub.hidden = false;
+    piSub.textContent = readPercent() + "% · متبقٍ " + formatDuration(remainingPx / speedPxPerSec());
   }
 
   document.addEventListener("keydown", (e)=>{
-    if(e.code === "Space" && document.activeElement.tagName !== "INPUT"){
+    if(e.key === "Escape"){
+      closeTopLayer();
+      return;
+    }
+    const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+    if(e.code === "Space" && !typing && !document.querySelector(".modal-overlay.open")){
       e.preventDefault();
       if(autoplay) stopAutoplay(); else startAutoplay();
     }
   });
+  // Escape (desktop) closes whatever is on top — the topmost open dialog,
+  // or else the settings panel.
+  function closeTopLayer(){
+    const closers = [
+      [quoteDeleteOverlay, closeQuoteDeleteConfirm],
+      [deleteOverlay, closeDeleteConfirm],
+      [quoteComposeOverlay, closeQuoteCompose],
+      [quoteSelectOverlay, closeQuoteSelect],
+      [gotoOverlay, closeGotoModal],
+      [resumeOverlay, ()=> resumeOverlay.classList.remove("open")],
+      [quotesListOverlay, closeQuotesList],
+      [libraryOverlay, closeLibrary]
+    ];
+    for(const [el, close] of closers){
+      if(el.classList.contains("open")){ close(); return; }
+    }
+    settingsPanel.classList.remove("open");
+  }
+  resumeOverlay.addEventListener("click", (e)=>{ if(e.target === resumeOverlay) resumeOverlay.classList.remove("open"); });
 
   // ---------- Fullscreen ----------
   let pseudoFullscreen = false;
@@ -3658,71 +2438,182 @@ ${spineItems.join("\n")}
     countdownText.textContent = pad2(mm)+":"+pad2(ss);
     countdownBadge.classList.add("show");
   }
+  function markSleepChip(minutes){
+    sleepChips.querySelectorAll(".chip").forEach(c=>{
+      c.classList.toggle("on", minutes != null && Number(c.dataset.min) === minutes);
+    });
+  }
   function startSleepTimer(minutes){
     clearTimeout(sleepTimeoutId);
     clearInterval(sleepIntervalId);
     const ms = minutes * 60 * 1000;
     sleepEndTime = Date.now() + ms;
+    markSleepChip(minutes);
     sleepTimeoutId = setTimeout(()=>{
       stopAutoplay();
       sleepEndTime = null;
+      markSleepChip(null);
       updateCountdownDisplay();
       clearInterval(sleepIntervalId);
       releaseWakeLock();
+      settingsPanel.classList.remove("open");
       sleepDimOverlay.hidden = false;
-      showToast("انتهى مؤقت النوم");
     }, ms);
     sleepIntervalId = setInterval(updateCountdownDisplay, 1000);
     updateCountdownDisplay();
-    showToast("سيتوقف التمرير التلقائي بعد " + minutes + " دقيقة");
+    showToast("ستُطفأ الشاشة بعد " + minutes + " دقيقة");
   }
   function cancelSleepTimer(){
     clearTimeout(sleepTimeoutId);
     clearInterval(sleepIntervalId);
     sleepEndTime = null;
+    markSleepChip(null);
     updateCountdownDisplay();
   }
-  sleepStartBtn.addEventListener("click", ()=>{
-    let m = parseInt(toWesternDigits(sleepMinutesInput.value), 10);
-    if(!m || m < 1) m = 30;
-    sleepMinutesInput.value = m;
-    saveSetting("sleepMinutes", m);
-    startSleepTimer(m);
+  sleepChips.addEventListener("click", (e)=>{
+    const chip = e.target.closest(".chip");
+    if(!chip) return;
+    startSleepTimer(Number(chip.dataset.min));
   });
   sleepCancelBtn.addEventListener("click", ()=>{
     cancelSleepTimer();
     showToast("تم إلغاء مؤقت النوم");
   });
-  sleepMinutesInput.addEventListener("change", ()=>{
-    let m = parseInt(toWesternDigits(sleepMinutesInput.value), 10);
-    if(m && m>=1) saveSetting("sleepMinutes", m);
+
+  // ---------- Continue reading on another device ----------
+  // No account or server: the current position travels inside a link
+  // (after the "#", so it never even reaches the web server). Opening that
+  // link on another device finds the same book there by its content
+  // fingerprint — identical for the same PDF file anywhere — and jumps
+  // straight to the page. If that device doesn't have the book yet, it
+  // shows the page number and jumps as soon as the file is opened.
+  let pendingResume = null;   // {fp, page, total, name, size} from an opened link
+  function normalizeBookName(n){ return String(n || "").replace(/\.pdf$/i, "").trim().toLowerCase(); }
+  // pdf.js's fingerprint is the PDF's own embedded ID when it has one, but
+  // otherwise just a hash of its first 1KB — which two different files
+  // from the same producer can share. Requiring the exact byte size to
+  // match as well makes a false match practically impossible.
+  function sameBook(a, b){
+    if(!a.fp || !b.fp || a.fp !== b.fp) return false;
+    return !a.size || !b.size || a.size === b.size;
+  }
+  function resumeMatches(r, info){
+    if(r.fp && info.fp) return sameBook(r, info);
+    if(!r.name || normalizeBookName(r.name) !== normalizeBookName(info.name)) return false;
+    return !r.size || !info.size || r.size === info.size;
+  }
+  function buildResumeLink(){
+    const params = new URLSearchParams();
+    params.set("resume", "1");
+    params.set("p", currentPageNum);
+    params.set("t", numPages);
+    params.set("n", currentBookName);
+    if(currentBookFp) params.set("fp", currentBookFp);
+    if(currentBookSize) params.set("s", currentBookSize);
+    return location.origin + location.pathname + "#" + params.toString();
+  }
+  function readResumeFromUrl(){
+    if(!location.hash || location.hash.length < 2) return null;
+    const h = new URLSearchParams(location.hash.slice(1));
+    if(!h.has("resume")) return null;
+    // Drop it from the address bar so a later reload doesn't jump again.
+    history.replaceState(null, "", location.pathname + location.search);
+    const page = parseInt(h.get("p"), 10);
+    if(!page || page < 1) return null;
+    return {
+      page,
+      total: parseInt(h.get("t"), 10) || null,
+      name: h.get("n") || "",
+      fp: h.get("fp") || null,
+      size: parseInt(h.get("s"), 10) || null
+    };
+  }
+  shareBtn.addEventListener("click", async ()=>{
+    if(!pdfDoc){ showToast("افتح كتابًا أولًا"); return; }
+    settingsPanel.classList.remove("open");
+    const url = buildResumeLink();
+    const text = "متابعة «" + currentBookName + "» من الصفحة " + currentPageNum;
+    if(navigator.share){
+      try{
+        await navigator.share({ title: "القارئ المريح", text, url });
+        return;
+      }catch(e){
+        if(e && e.name === "AbortError") return;
+      }
+    }
+    try{
+      await navigator.clipboard.writeText(url);
+      showToast("نُسخ الرابط — افتحه على الجهاز الآخر لتتابع من الصفحة " + currentPageNum, 4000);
+    }catch(e){
+      window.prompt("انسخ هذا الرابط وافتحه على الجهاز الآخر:", url);
+    }
+  });
+  function showResumeNotice(r){
+    resumeBookName.textContent = "«" + (r.name || "كتاب") + "»";
+    resumePage.textContent = "صفحة " + r.page;
+    resumePageOf.textContent = r.total ? "من " + r.total : "";
+    resumePageOf.hidden = !r.total;
+    resumeOverlay.classList.add("open");
+  }
+  resumeLaterBtn.addEventListener("click", ()=> resumeOverlay.classList.remove("open"));
+  resumeOpenBtn.addEventListener("click", ()=>{
+    resumeOverlay.classList.remove("open");
+    fileInput.click();
   });
 
-  // ---------- Restore the last book on load ----------
-  (async function tryRestoreBook(){
+  // Jumps to a link's position if the book is open or saved here; returns
+  // false when this device doesn't have the book yet.
+  async function applyResumeLink(r){
+    if(pdfDoc && resumeMatches(r, { fp: currentBookFp, name: currentBookName, size: currentBookSize })){
+      const n = Math.max(1, Math.min(r.page, numPages));
+      scrollToPage(n);
+      updatePageIndicator(n);
+      showToast("تابعت من الصفحة " + n, 3200);
+      return true;
+    }
+    const match = (await listBooks()).find(b => resumeMatches(r, b));
+    const rec = match && await loadBookData(match.id);
+    if(!rec || !rec.data) return false;
+    pendingResume = r;
+    await openFromBytes(rec.data, rec.name, { persist: false, id: match.id, gotoPage: r.page });
+    return true;
+  }
+  // The link opened while the app was already showing in this tab only
+  // changes the "#" part — no reload, so it has to be picked up here.
+  window.addEventListener("hashchange", async ()=>{
+    const r = readResumeFromUrl();
+    if(!r) return;
+    if(!(await applyResumeLink(r))){
+      pendingResume = r;
+      showResumeNotice(r);
+    }
+  });
+
+  // ---------- Startup: open a "continue reading" link, or restore the last book ----------
+  (async function startup(){
     try{
       await migrateLegacyBook();
+      const r = readResumeFromUrl();
+      if(r && await applyResumeLink(r)) return;
+      pendingResume = r;
       const lastId = loadSetting("lastOpenedBookId", null);
-      if(!lastId){
-        dropzone.classList.remove("hide");
-        return;
+      const rec = lastId && await loadBookData(lastId);
+      if(rec && rec.data){
+        const meta = await loadMeta(lastId);
+        if(!pendingResume) showToast("جارٍ استعادة آخر كتاب…", 1500);
+        await openFromBytes(rec.data, rec.name, {
+          persist: false,
+          id: lastId,
+          gotoPage: meta && meta.lastPage
+        });
+      } else {
+        showLanding();
       }
-      const rec = await loadBookData(lastId);
-      if(!rec || !rec.data){
-        dropzone.classList.remove("hide");
-        return;
-      }
-      const meta = await loadMeta(lastId);
-      showToast("جارٍ استعادة آخر كتاب…", 1500);
-      await openFromBytes(rec.data, rec.name, {
-        persist: false,
-        id: lastId,
-        gotoPage: meta && meta.lastPage
-      });
     }catch(e){
-      console.error("restore failed", e);
-      dropzone.classList.remove("hide");
+      console.error("startup failed", e);
+      showLanding();
     }
+    if(pendingResume) showResumeNotice(pendingResume);
   })();
 
 })();

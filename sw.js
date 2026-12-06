@@ -1,13 +1,13 @@
 // Makes the app usable with no network at all: opening the page, uploading
 // a PDF, reading it (night mode, auto-scroll, everything) all work purely
-// from files already on the device. Only optional extras that need a
-// third-party library not worth precaching (the PDF export button) still
-// require a connection when actually used.
+// from files already on the device. The OCR files used by the quote
+// feature aren't precached (they're large) — they're cached the first
+// time a quote is made, and work offline from then on.
 //
 // CACHE_NAME is tied to the app's own version string — bump it together
 // with BUILD_VERSION/version.txt on every deploy so old clients pick up a
 // fresh cache instead of being stuck on stale precached files forever.
-const CACHE_NAME = "scrollablepdf-2026-10-30.1";
+const CACHE_NAME = "scrollablepdf-2026-12-06.1";
 const PRECACHE_URLS = [
   "./",
   "index.html",
