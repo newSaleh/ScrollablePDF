@@ -1058,7 +1058,7 @@
   // Keep this in sync with version.txt — every deploy should bump both to
   // the same value so the update-checker below only fires for people who
   // are genuinely behind, never for a freshly-loaded copy of the latest.
-  const BUILD_VERSION = "2026-12-06.3";
+  const BUILD_VERSION = "2026-12-06.4";
 
   pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
 
@@ -2967,7 +2967,7 @@
   // jump. Stored per book as {p: page, t: total, at: time, n: title,
   // d: device} in a Firebase Realtime Database whose rules only allow
   // that shape, under a code long enough to be unguessable.
-  const SYNC_DB_URL = "";            // the feature stays hidden while this is empty
+  const SYNC_DB_URL = "https://qari-a10ce-default-rtdb.firebaseio.com"; // the feature stays hidden while this is empty
   const SYNC_UPLOAD_DELAY = 15000;   // ms after the last page change
   let syncCode = loadSetting("syncCode", null);
   const deviceId = loadSetting("deviceId", null) || (()=>{
