@@ -88,6 +88,23 @@
   }
   button{ font-family:inherit; }
   ::selection{ background:rgba(169,103,63,.35); }
+  /* Thin, quiet scrollbars instead of Windows' thick default with arrow
+     buttons. Chrome/Edge ignore these ::-webkit-scrollbar styles once the
+     standard scrollbar-width/-color properties are set, so those are given
+     only to browsers without the webkit ones (Firefox). */
+  :root{ --scroll-thumb:rgba(80,60,35,.26); --scroll-thumb-hover:rgba(80,60,35,.45); }
+  html.night-mode{ --scroll-thumb:rgba(220,196,155,.2); --scroll-thumb-hover:rgba(220,196,155,.38); }
+  ::-webkit-scrollbar{ width:10px; height:10px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner{ background:transparent; }
+  ::-webkit-scrollbar-button{ display:none; }
+  ::-webkit-scrollbar-thumb{
+    background-color:var(--scroll-thumb); border-radius:10px;
+    border:3px solid transparent; background-clip:content-box; min-height:40px;
+  }
+  ::-webkit-scrollbar-thumb:hover{ background-color:var(--scroll-thumb-hover); }
+  @supports not selector(::-webkit-scrollbar){
+    *{ scrollbar-width:thin; scrollbar-color:var(--scroll-thumb) transparent; }
+  }
   #app{
     height:100vh; height:100dvh;
     display:flex; flex-direction:column;
@@ -1074,7 +1091,7 @@
   // Keep this in sync with version.txt — every deploy should bump both to
   // the same value so the update-checker below only fires for people who
   // are genuinely behind, never for a freshly-loaded copy of the latest.
-  const BUILD_VERSION = "2026-12-06.5";
+  const BUILD_VERSION = "2026-12-07.1";
 
   pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
 
