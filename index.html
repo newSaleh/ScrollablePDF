@@ -157,12 +157,12 @@
   body.fullscreen-mode.cursor-hidden *{
     cursor:none !important;
   }
-  #viewer.hide-scrollbar{
-    scrollbar-width:none;       /* Firefox */
-    -ms-overflow-style:none;    /* legacy Edge */
-  }
-  #viewer.hide-scrollbar::-webkit-scrollbar{
-    width:0; height:0;
+  /* Hidden by making it transparent, not by removing it: taking away its
+     width would widen the area the pages are centered in, nudging the book
+     sideways every time the toolbar (and scrollbar) came back. */
+  #viewer.hide-scrollbar::-webkit-scrollbar-thumb{ background-color:transparent; }
+  @supports not selector(::-webkit-scrollbar){
+    #viewer.hide-scrollbar{ scrollbar-color:transparent transparent; }
   }
   /* Reading-only controls make no sense before a book is open. */
   body.no-book .reading-only{ display:none !important; }
@@ -1091,7 +1091,7 @@
   // Keep this in sync with version.txt — every deploy should bump both to
   // the same value so the update-checker below only fires for people who
   // are genuinely behind, never for a freshly-loaded copy of the latest.
-  const BUILD_VERSION = "2026-12-07.1";
+  const BUILD_VERSION = "2026-12-07.2";
 
   pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
 
