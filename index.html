@@ -760,7 +760,7 @@
     <span id="bookTitle" class="reading-only"></span>
     <div class="spacer"></div>
     <button class="tbtn reading-only" id="quoteBtn" title="اقتباس نص" aria-label="اقتباس نص"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M9.5 7C6.5 7 4.5 9.2 4.5 12.3c0 2.6 1.7 4.4 4 4.4.2 0 .4 0 .6-.1-.3 1.2-1.2 2.1-2.6 2.6l.6 1.3c2.6-.8 4.4-2.8 4.4-5.7V11c0-2.3-1-4-2-4zm9 0c-3 0-5 2.2-5 5.3 0 2.6 1.7 4.4 4 4.4.2 0 .4 0 .6-.1-.3 1.2-1.2 2.1-2.6 2.6l.6 1.3c2.6-.8 4.4-2.8 4.4-5.7V11c0-2.3-1-4-2-4z"/></svg></button>
-    <button class="tbtn reading-only" id="fsBtn" title="ملء الشاشة" aria-label="ملء الشاشة"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+    <button class="tbtn reading-only" id="fsBtn" title="ملء الشاشة (F)" aria-label="ملء الشاشة"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
     <button class="tbtn reading-only" id="playBtn" title="تمرير تلقائي" aria-label="تمرير تلقائي"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg></button>
     <button class="tbtn" id="settingsBtn" title="الإعدادات" aria-label="الإعدادات"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     <div id="readProgress" class="reading-only"><span id="readProgressFill"></span></div>
@@ -1091,7 +1091,7 @@
   // Keep this in sync with version.txt — every deploy should bump both to
   // the same value so the update-checker below only fires for people who
   // are genuinely behind, never for a freshly-loaded copy of the latest.
-  const BUILD_VERSION = "2026-12-11.1";
+  const BUILD_VERSION = "2026-12-17.1";
 
   pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
 
@@ -2691,32 +2691,98 @@
     piSub.textContent = readPercent() + "% · متبقٍ " + formatDuration(remainingPx / speedPxPerSec());
   }
 
+  // ---------- Keyboard ----------
+  // Arrow / Page keys glide the book toward a target that every press
+  // adds to, so quick taps and a held key (auto-repeat) all add up into
+  // one continuous eased motion. (Native smooth scrolling restarted from
+  // wherever the previous scroll had got to, losing distance on quick
+  // taps, and held keys jumped in steps.)
+  const KEY_STEP = 60;
+  let keyTarget = null, keyPos = 0, keyLastSet = 0, keyRaf = null, keyLastTs = 0;
+  function keyScrollBy(delta){
+    const max = Math.max(0, viewer.scrollHeight - viewer.clientHeight);
+    if(autoplay){ // auto-scroll owns the motion — just nudge it along
+      viewer.scrollTop = Math.max(0, Math.min(max, viewer.scrollTop + delta));
+      return;
+    }
+    if(keyTarget == null){ keyPos = viewer.scrollTop; keyLastSet = viewer.scrollTop; }
+    keyTarget = Math.max(0, Math.min(max, (keyTarget == null ? keyPos : keyTarget) + delta));
+    if(!keyRaf){ keyLastTs = performance.now(); keyRaf = requestAnimationFrame(keyScrollStep); }
+  }
+  function keyScrollStep(ts){
+    keyRaf = null;
+    if(keyTarget == null) return;
+    // Moved by something else meanwhile (wheel, drag, a jump): let it win.
+    if(Math.abs(viewer.scrollTop - keyLastSet) > 2){ keyTarget = null; return; }
+    const dt = Math.min(64, ts - keyLastTs);
+    keyLastTs = ts;
+    const remaining = keyTarget - keyPos;
+    if(Math.abs(remaining) < 0.5){
+      keyPos = keyTarget;
+      keyTarget = null;
+    } else {
+      keyPos += remaining * (1 - Math.pow(0.8, dt / 16.7)); // ease-out, frame-rate independent
+    }
+    viewer.scrollTop = keyPos;
+    keyLastSet = viewer.scrollTop;
+    if(keyTarget != null) keyRaf = requestAnimationFrame(keyScrollStep);
+  }
+  function keyScrollTo(top){
+    keyTarget = null;
+    viewer.scrollTop = top;
+  }
+  function toggleFullscreen(){
+    if(isRealFullscreen() || pseudoFullscreen) exitFullscreen();
+    else enterFullscreen();
+  }
+  // A field or slider in a dialog/panel that has since closed can keep
+  // keyboard focus while invisible (Safari especially) and swallow the
+  // keys — drop that focus so they reach the book again.
+  function liveFocus(){
+    const el = document.activeElement;
+    if(!el || el === document.body) return null;
+    if(el.closest(".modal-overlay:not(.open), #settingsPanel:not(.open)")){ el.blur(); return null; }
+    return el;
+  }
+  // A mouse/touch click shouldn't leave a button holding focus: a later
+  // Space or Enter would otherwise "press" it again (e.g. leave fullscreen).
+  document.addEventListener("click", (e)=>{
+    const b = e.target.closest && e.target.closest("button");
+    if(b && e.detail > 0) b.blur();
+  }, true);
+
   document.addEventListener("keydown", (e)=>{
     if(e.key === "Escape"){
       closeTopLayer();
       return;
     }
-    const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
-    if(typing || document.querySelector(".modal-overlay.open")) return;
+    const el = liveFocus();
+    const tag = el ? el.tagName : "";
+    if(tag === "TEXTAREA" || (tag === "INPUT" && el.type !== "range")) return; // typing
+    if(document.querySelector(".modal-overlay.open")) return;
+    if(e.altKey || e.ctrlKey || e.metaKey) return;
+    const onSlider = tag === "INPUT"; // a visible range: arrows adjust it
+    // F — on an English or an Arabic layout ("ب" sits on the same key):
+    // fullscreen reading mode on/off.
+    if(e.code === "KeyF" || e.key === "f" || e.key === "F" || e.key === "ب"){
+      if(pdfDoc && !e.repeat){ e.preventDefault(); toggleFullscreen(); }
+      return;
+    }
     if(e.code === "Space"){
+      if(tag === "BUTTON") return; // a keyboard-focused button: let Space press it
       e.preventDefault();
       if(autoplay) stopAutoplay(); else startAutoplay();
       return;
     }
-    // Reading keys always scroll the book, wherever keyboard focus happens
-    // to be — the book is its own scroll area, so natively these keys only
-    // reach it after it's been clicked (not right after pressing a toolbar
-    // button such as fullscreen, or closing a dialog).
-    if(!pdfDoc || e.altKey || e.ctrlKey || e.metaKey) return;
-    const pageStep = viewer.clientHeight * 0.9;
-    const smooth = e.repeat ? "auto" : "smooth";
+    if(!pdfDoc || onSlider) return;
+    const page = viewer.clientHeight * 0.85;
     switch(e.key){
-      case "ArrowDown": viewer.scrollBy({ top: 80, behavior: smooth }); break;
-      case "ArrowUp": viewer.scrollBy({ top: -80, behavior: smooth }); break;
-      case "PageDown": viewer.scrollBy({ top: pageStep, behavior: smooth }); break;
-      case "PageUp": viewer.scrollBy({ top: -pageStep, behavior: smooth }); break;
-      case "Home": viewer.scrollTop = 0; break;
-      case "End": viewer.scrollTop = viewer.scrollHeight; break;
+      case "ArrowDown": keyScrollBy(KEY_STEP); break;
+      case "ArrowUp": keyScrollBy(-KEY_STEP); break;
+      case "PageDown": keyScrollBy(page); break;
+      case "PageUp": keyScrollBy(-page); break;
+      case "Home": keyScrollTo(0); break;
+      case "End": keyScrollTo(viewer.scrollHeight); break;
       default: return;
     }
     e.preventDefault();
@@ -2778,10 +2844,7 @@
     clearTimeout(hideTimer);
   }
 
-  fsBtn.addEventListener("click", ()=>{
-    if(isRealFullscreen() || pseudoFullscreen) exitFullscreen();
-    else enterFullscreen();
-  });
+  fsBtn.addEventListener("click", toggleFullscreen);
 
   document.addEventListener("fullscreenchange", onFsChange);
   document.addEventListener("webkitfullscreenchange", onFsChange);
