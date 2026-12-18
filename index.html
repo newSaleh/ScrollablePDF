@@ -965,10 +965,10 @@
           <span class="cell-t">مكتبتي</span>
           <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
         </button>
-        <button type="button" class="cell has-icon kbd-only" id="keysBtn">
+        <button type="button" class="cell has-icon" id="keysBtn">
           <span class="sq" style="--c:#7d8796;"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17.5 10h.01M8 14h8"/></svg></span>
-          <span class="cell-t">اختصارات لوحة المفاتيح</span>
-          <kbd>?</kbd>
+          <span class="cell-t">اختصارات لوحة المفاتيح<span class="cell-sub">لاستخدام القارئ بكيبورد خارجي</span></span>
+          <kbd class="kbd-only">?</kbd>
           <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
         </button>
       </div>
@@ -1231,7 +1231,7 @@
   // Keep this in sync with version.txt — every deploy should bump both to
   // the same value so the update-checker below only fires for people who
   // are genuinely behind, never for a freshly-loaded copy of the latest.
-  const BUILD_VERSION = "2026-12-18.2";
+  const BUILD_VERSION = "2026-12-18.3";
 
   pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
 
