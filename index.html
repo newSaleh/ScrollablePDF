@@ -745,6 +745,116 @@
 
   input[type=file]{ display:none; }
 
+  /* ---------- Keyboard: focus rings, HUD, shortcuts overlay ---------- */
+  /* Focus rings only while navigating with keys (html.kbd-nav is set on
+     keydown and cleared on any pointer press) — never after a tap or
+     click, the way iPadOS and macOS only draw keyboard focus. */
+  :root{ --focus-ring:rgba(169,103,63,.5); }
+  html.night-mode{ --focus-ring:rgba(201,138,92,.55); }
+  :focus{ outline:none; }
+  html.kbd-nav button:focus, html.kbd-nav [tabindex]:focus{
+    outline:3px solid var(--focus-ring); outline-offset:1px;
+  }
+  html.kbd-nav .tbtn:focus, html.kbd-nav .chip:focus, html.kbd-nav .stepbtn:focus,
+  html.kbd-nav .cell button:focus{ outline-offset:-2px; border-radius:10px; }
+  html.kbd-nav .text-btn:focus{ outline-offset:2px; border-radius:8px; }
+  /* A focused list row is highlighted like a selected table cell. */
+  html.kbd-nav .kbd-row:focus, html.kbd-nav button.cell:focus{
+    outline:none; background:var(--accent-soft); box-shadow:inset 0 0 0 2px var(--accent);
+  }
+  html.kbd-nav input[type=range]:focus::-webkit-slider-thumb{ box-shadow:0 0 0 4px var(--focus-ring), 0 3px 8px rgba(0,0,0,.18); }
+  html.kbd-nav input[type=range]:focus::-moz-range-thumb{ box-shadow:0 0 0 4px var(--focus-ring), 0 3px 8px rgba(0,0,0,.18); }
+  /* Keyboard-only hints stay out of the way until a keyboard is in use. */
+  html:not(.has-kbd) .kbd-only{ display:none !important; }
+
+  kbd{
+    display:inline-flex; align-items:center; justify-content:center;
+    min-width:25px; height:25px; padding:0 7px; border-radius:7px;
+    font:500 13px/1 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;
+    color:var(--text); background:var(--bg); white-space:nowrap;
+    box-shadow:0 0 0 .5px var(--border), 0 1.5px 0 var(--separator);
+    font-variant-numeric:tabular-nums;
+  }
+  .dz-kbd-hint{ font-size:13px; color:var(--muted); margin-top:12px; }
+  .dz-kbd-hint kbd{ min-width:21px; height:21px; font-size:12px; margin:0 3px; }
+
+  /* HUD: a translucent pill at the top, like the iOS volume indicator —
+     confirms what a key just changed (size, speed, night mode, …), even
+     in fullscreen where the toolbar is hidden. */
+  #hud{
+    position:fixed; z-index:80; top:calc(12px + var(--safe-t)); left:50%;
+    display:flex; align-items:center; gap:12px;
+    width:min(300px, calc(100vw - 32px)); padding:11px 16px; border-radius:22px;
+    background:rgba(252,250,246,.82); color:var(--text);
+    -webkit-backdrop-filter:blur(24px) saturate(1.8); backdrop-filter:blur(24px) saturate(1.8);
+    box-shadow:0 0 0 .5px rgba(0,0,0,.06), 0 12px 34px rgba(40,30,15,.18);
+    opacity:0; transform:translate(-50%,-10px) scale(.94); pointer-events:none;
+    transition:opacity .22s ease, transform .45s var(--spring);
+  }
+  html.night-mode #hud{ background:rgba(44,35,27,.88); box-shadow:0 0 0 .5px rgba(255,235,200,.06), 0 14px 40px rgba(0,0,0,.55); }
+  #hud.show{ opacity:1; transform:translate(-50%,0) scale(1); }
+  .hud-icon{
+    flex:0 0 auto; width:34px; height:34px; border-radius:10px;
+    display:flex; align-items:center; justify-content:center;
+    background:var(--accent); color:var(--accent-contrast);
+  }
+  .hud-text{ flex:1 1 auto; min-width:0; }
+  .hud-line{ display:flex; align-items:baseline; justify-content:space-between; gap:10px; }
+  .hud-title{ font-size:13px; color:var(--muted); white-space:nowrap; }
+  .hud-value{ font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .hud-bar{ position:relative; height:5px; border-radius:5px; background:var(--fill-strong); overflow:hidden; margin-top:6px; }
+  .hud-bar span{ position:absolute; top:0; bottom:0; right:0; border-radius:5px; background:var(--accent); transition:width .25s var(--ease-out); }
+
+  /* Shortcuts overlay, after iPadOS's ⌘-hold shortcut list: a frosted
+     panel with every shortcut grouped in columns. */
+  .keys-overlay .modal-card{ transform:scale(.96); }
+  .keys-overlay.open .modal-card{ transform:none; }
+  .keys-card{
+    width:min(1060px, 100%); max-height:100%; padding:0; text-align:start; border-radius:22px;
+    display:flex; flex-direction:column; overflow:hidden;
+    background:rgba(255,255,255,.88);
+    -webkit-backdrop-filter:blur(30px) saturate(1.8); backdrop-filter:blur(30px) saturate(1.8);
+  }
+  html.night-mode .keys-card{ background:rgba(33,26,20,.92); }
+  .keys-head{
+    flex:0 0 auto; display:flex; align-items:center; gap:12px;
+    padding:16px 20px 14px; border-bottom:.5px solid var(--separator);
+  }
+  .keys-appicon{
+    width:40px; height:40px; border-radius:10px; flex:0 0 auto;
+    display:flex; align-items:center; justify-content:center; color:#fff;
+    background:linear-gradient(160deg, #c58451 0%, #9b5a34 100%);
+    box-shadow:0 4px 12px rgba(155,90,52,.3), inset 0 1px 0 rgba(255,255,255,.25);
+  }
+  .keys-head h3{ margin:0; font-size:19px; font-weight:700; letter-spacing:-.2px; }
+  .keys-sub{ font-size:13px; color:var(--muted); margin-top:1px; }
+  .keys-head .text-btn{ margin-inline-start:auto; }
+  /* The columns sit inside the scroller, not on it: multi-column content
+     in a height-limited box spills into extra columns sideways instead of
+     scrolling down. */
+  .keys-scroll{ flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:4px 24px 12px; }
+  .keys-cols{ columns:3 280px; column-gap:40px; }
+  .keys-group{ break-inside:avoid; padding-top:16px; }
+  .keys-group h4{ margin:0 0 4px; font-size:13px; font-weight:600; color:var(--accent); }
+  .keys-row{
+    display:flex; align-items:center; gap:12px; min-height:40px; padding:6px 0; font-size:14.5px;
+  }
+  .keys-row + .keys-row{ border-top:.5px solid var(--separator); }
+  .keys-label{ flex:1 1 auto; min-width:0; line-height:1.4; }
+  .keys-label small{ display:block; font-size:12px; color:var(--muted); margin-top:1px; }
+  .keys-keys{ flex:0 0 auto; display:flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:4px; max-width:58%; }
+  .kc{ display:inline-flex; gap:3px; direction:ltr; }
+  .keys-sep{ font-size:11.5px; color:var(--muted); margin:0 2px; }
+  .keys-foot{
+    flex:0 0 auto; padding:11px 20px calc(13px + var(--safe-b)); font-size:12.5px; color:var(--muted);
+    text-align:center; border-top:.5px solid var(--separator); line-height:1.6;
+  }
+  @media (max-width:600px){
+    .keys-overlay{ padding:0; padding-top:calc(36px + var(--safe-t)); align-items:flex-end; }
+    .keys-card{ border-radius:16px 16px 0 0; height:100%; }
+    .keys-scroll{ padding:0 16px 10px; }
+  }
+
   @media (prefers-reduced-motion: reduce){
     *, *::before, *::after{ animation-duration:.01ms !important; transition-duration:.01ms !important; }
   }
@@ -754,14 +864,14 @@
 <div id="app">
 
   <div id="toolbar">
-    <button class="tbtn" id="openBtn" title="مكتبتي" aria-label="مكتبتي"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5z"/></svg></button>
-    <button type="button" id="pageIndicator" class="reading-only" title="الانتقال إلى صفحة"><span class="pi-main" id="piMain">—</span><span class="pi-sub" id="piSub" hidden></span></button>
+    <button class="tbtn" id="openBtn" title="مكتبتي (L)" aria-label="مكتبتي"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5z"/></svg></button>
+    <button type="button" id="pageIndicator" class="reading-only" title="الانتقال إلى صفحة (G)"><span class="pi-main" id="piMain">—</span><span class="pi-sub" id="piSub" hidden></span></button>
     <div class="spacer"></div>
     <span id="bookTitle" class="reading-only"></span>
     <div class="spacer"></div>
-    <button class="tbtn reading-only" id="quoteBtn" title="اقتباس نص" aria-label="اقتباس نص"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M9.5 7C6.5 7 4.5 9.2 4.5 12.3c0 2.6 1.7 4.4 4 4.4.2 0 .4 0 .6-.1-.3 1.2-1.2 2.1-2.6 2.6l.6 1.3c2.6-.8 4.4-2.8 4.4-5.7V11c0-2.3-1-4-2-4zm9 0c-3 0-5 2.2-5 5.3 0 2.6 1.7 4.4 4 4.4.2 0 .4 0 .6-.1-.3 1.2-1.2 2.1-2.6 2.6l.6 1.3c2.6-.8 4.4-2.8 4.4-5.7V11c0-2.3-1-4-2-4z"/></svg></button>
+    <button class="tbtn reading-only" id="quoteBtn" title="اقتباس نص (Q)" aria-label="اقتباس نص"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M9.5 7C6.5 7 4.5 9.2 4.5 12.3c0 2.6 1.7 4.4 4 4.4.2 0 .4 0 .6-.1-.3 1.2-1.2 2.1-2.6 2.6l.6 1.3c2.6-.8 4.4-2.8 4.4-5.7V11c0-2.3-1-4-2-4zm9 0c-3 0-5 2.2-5 5.3 0 2.6 1.7 4.4 4 4.4.2 0 .4 0 .6-.1-.3 1.2-1.2 2.1-2.6 2.6l.6 1.3c2.6-.8 4.4-2.8 4.4-5.7V11c0-2.3-1-4-2-4z"/></svg></button>
     <button class="tbtn reading-only" id="fsBtn" title="ملء الشاشة (F)" aria-label="ملء الشاشة"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
-    <button class="tbtn reading-only" id="playBtn" title="تمرير تلقائي" aria-label="تمرير تلقائي"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg></button>
+    <button class="tbtn reading-only" id="playBtn" title="تمرير تلقائي (مسافة)" aria-label="تمرير تلقائي"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg></button>
     <button class="tbtn" id="settingsBtn" title="الإعدادات" aria-label="الإعدادات"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     <div id="readProgress" class="reading-only"><span id="readProgressFill"></span></div>
   </div>
@@ -780,7 +890,7 @@
           <div class="cell-row"><span class="cell-t">حجم الصفحة</span><span class="cell-v" id="zoomHint">100%</span></div>
           <div class="row">
             <button class="stepbtn" id="zoomMinus" type="button" title="تصغير">−</button>
-            <input type="range" id="zoomRange" min="1" max="130" step="1" value="100" aria-label="حجم الصفحة">
+            <input type="range" id="zoomRange" min="1" max="130" step="1" value="100" aria-label="حجم الصفحة" data-autofocus>
             <button class="stepbtn" id="zoomPlus" type="button" title="تكبير">+</button>
           </div>
         </div>
@@ -799,7 +909,7 @@
         <div class="cell has-icon">
           <span class="sq" style="--c:#6a5aa6;"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg></span>
           <span class="cell-t">الوضع الليلي</span>
-          <button type="button" class="switch" id="nightSwitch" role="switch" aria-checked="false" aria-label="الوضع الليلي"></button>
+          <button type="button" class="switch" id="nightSwitch" role="switch" aria-checked="false" aria-label="الوضع الليلي" data-autofocus></button>
         </div>
         <div class="cell col has-icon reading-only">
           <div class="cell-row">
@@ -855,6 +965,12 @@
           <span class="cell-t">مكتبتي</span>
           <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
         </button>
+        <button type="button" class="cell has-icon kbd-only" id="keysBtn">
+          <span class="sq" style="--c:#7d8796;"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17.5 10h.01M8 14h8"/></svg></span>
+          <span class="cell-t">اختصارات لوحة المفاتيح</span>
+          <kbd>?</kbd>
+          <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+        </button>
       </div>
 
       <div id="buildInfo"></div>
@@ -869,6 +985,7 @@
       <p>اقرأ كتبك بتمرير هادئ، وتمرير تلقائي، ووضع ليلي مريح للعين.</p>
       <button id="openBtnBig" class="btn-primary" type="button">اختر كتاب PDF</button>
       <div class="dz-drop-hint">أو اسحب الملف وأفلته هنا</div>
+      <div class="dz-kbd-hint kbd-only">اضغط <kbd>?</kbd> لعرض اختصارات لوحة المفاتيح</div>
       <div id="recentSection" hidden>
         <div class="group-label">تابع القراءة</div>
         <div class="group" id="recentList"></div>
@@ -909,7 +1026,7 @@
       </div>
       <div class="sheet-body">
         <div class="group">
-          <button type="button" class="cell has-icon add-cell" id="addBookBtn">
+          <button type="button" class="cell has-icon add-cell kbd-row" id="addBookBtn">
             <span class="sq"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>
             <span class="cell-t">إضافة كتاب PDF</span>
           </button>
@@ -934,7 +1051,7 @@
   <div id="gotoOverlay" class="modal-overlay">
     <div class="modal-card alert">
       <h3>الانتقال إلى صفحة</h3>
-      <input type="text" id="gotoInput" inputmode="numeric" pattern="[0-9٠-٩]*" value="1" aria-label="رقم الصفحة">
+      <input type="text" id="gotoInput" inputmode="numeric" pattern="[0-9٠-٩]*" value="1" aria-label="رقم الصفحة" data-autofocus>
       <input type="range" id="gotoRange" min="1" max="1" step="1" value="1" aria-label="اختيار الصفحة">
       <div class="modal-hint" id="gotoHint"></div>
       <div class="btnrow">
@@ -990,7 +1107,7 @@
     </div>
   </div>
 
-  <div id="quoteSelectOverlay" class="modal-overlay quote-select-overlay">
+  <div id="quoteSelectOverlay" class="modal-overlay quote-select-overlay" data-no-autofocus>
     <div class="modal-card quote-select-card">
       <div class="quote-select-head">
         <button class="text-btn" id="quoteSelectCancelBtn" type="button">إلغاء</button>
@@ -1067,6 +1184,29 @@
       </div>
     </div>
   </div>
+
+  <div id="hud" role="status" aria-live="polite">
+    <span class="hud-icon" id="hudIcon"></span>
+    <span class="hud-text">
+      <span class="hud-line"><span class="hud-title" id="hudTitle"></span><span class="hud-value" id="hudValue"></span></span>
+      <span class="hud-bar" id="hudBar"><span id="hudBarFill"></span></span>
+    </span>
+  </div>
+
+  <div id="keysOverlay" class="modal-overlay keys-overlay" role="dialog" aria-modal="true" aria-labelledby="keysTitle">
+    <div class="modal-card keys-card">
+      <div class="keys-head">
+        <span class="keys-appicon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.5c2.7-1.3 6-1.3 10 1v14c-4-2.3-7.3-2.3-10-1v-14z"/><path d="M22 5.5c-2.7-1.3-6-1.3-10 1v14c4-2.3 7.3-2.3 10-1v-14z"/></svg></span>
+        <div>
+          <h3 id="keysTitle">اختصارات لوحة المفاتيح</h3>
+          <div class="keys-sub">القارئ المريح</div>
+        </div>
+        <button type="button" class="text-btn bold" id="keysDoneBtn" data-autofocus>تم</button>
+      </div>
+      <div class="keys-scroll" id="keysScroll"><div class="keys-cols" id="keysCols"></div></div>
+      <div class="keys-foot" id="keysFoot"></div>
+    </div>
+  </div>
 </div>
 
 <!-- Self-hosted (not CDN): this is the one library the app cannot work
@@ -1091,7 +1231,7 @@
   // Keep this in sync with version.txt — every deploy should bump both to
   // the same value so the update-checker below only fires for people who
   // are genuinely behind, never for a freshly-loaded copy of the latest.
-  const BUILD_VERSION = "2026-12-17.1";
+  const BUILD_VERSION = "2026-12-18.1";
 
   pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
 
@@ -1250,6 +1390,10 @@
 
   let autoplay = false, lastTs = null, rafId = null, etaIntervalId = null;
   let sleepTimeoutId = null, sleepEndTime = null, sleepIntervalId = null;
+  let sleepMinutes = null;          // the sleep timer's chosen length, while it runs
+  // Pages you jumped away from (go to page, start/end, a saved quote…),
+  // so [ and ] can take you back and forth between them.
+  let navBack = [], navFwd = [];
 
   // ---------- Settings persistence ----------
   function loadSetting(key, fallback){
@@ -1692,6 +1836,7 @@
     pageCache.clear();
     wrapperOf.clear();
     quoteWordCache.clear();
+    navBack = []; navFwd = [];
     pdfDoc = null; numPages = 0; baseAspect = null;
   }
 
@@ -1924,21 +2069,32 @@
   zoomPlus.addEventListener("click", ()=> setZoom(zoomPercent + ZOOM_STEP));
 
   // ---------- Go to page (with confirmation) ----------
-  pageIndicator.addEventListener("click", ()=>{
+  // prefill: a digit typed straight onto the book, which opens this with
+  // the number already started.
+  function openGoto(prefill){
     if(!pdfDoc) return;
-    gotoInput.value = currentPageNum;
+    gotoInput.value = prefill || currentPageNum;
     gotoRange.min = rangeStart; gotoRange.max = rangeEnd;
-    gotoRange.value = currentPageNum;
+    gotoRange.value = Math.max(rangeStart, Math.min(parseInt(gotoInput.value, 10) || currentPageNum, rangeEnd));
     paintRange(gotoRange);
     gotoHint.textContent = "من " + rangeStart + " إلى " + rangeEnd;
     gotoOverlay.classList.add("open");
     // On touch screens the slider is the quick way — popping the keyboard
-    // up straight away would cover it. With a mouse, type right away.
-    if(matchMedia("(pointer:fine)").matches){
+    // up straight away would cover it. With a mouse or keyboard, type right away.
+    if(prefill || lastKeyboard || matchMedia("(pointer:fine)").matches){
       gotoInput.focus();
-      gotoInput.select();
+      if(prefill) gotoInput.setSelectionRange(gotoInput.value.length, gotoInput.value.length);
+      else gotoInput.select();
     }
-  });
+  }
+  function setGotoValue(n){
+    n = Math.max(rangeStart, Math.min(n, rangeEnd));
+    gotoInput.value = n;
+    gotoRange.value = n;
+    paintRange(gotoRange);
+    gotoInput.select();
+  }
+  pageIndicator.addEventListener("click", ()=> openGoto());
   gotoRange.addEventListener("input", ()=>{
     gotoInput.value = gotoRange.value;
     paintRange(gotoRange);
@@ -1953,17 +2109,31 @@
   function closeGotoModal(){ gotoOverlay.classList.remove("open"); }
   gotoCancelBtn.addEventListener("click", closeGotoModal);
   gotoOverlay.addEventListener("click", (e)=>{ if(e.target === gotoOverlay) closeGotoModal(); });
-  gotoConfirmBtn.addEventListener("click", ()=>{
+  function confirmGoto(){
     let n = parseInt(toWesternDigits(gotoInput.value), 10);
     closeGotoModal();
     if(!pdfDoc || !n || isNaN(n)) return;
     n = Math.max(rangeStart, Math.min(n, rangeEnd));
+    jumpToPage(n);
+  }
+  gotoConfirmBtn.addEventListener("click", confirmGoto);
+  // Return in the page field confirms — handled with the other dialog
+  // keys in the Keyboard section below.
+
+  // Jumps to a page, remembering where you were so [ brings you back.
+  function jumpToPage(n){
+    n = Math.max(rangeStart, Math.min(n, rangeEnd));
+    rememberPosition(n);
     scrollToPage(n);
     updatePageIndicator(n);
-  });
-  gotoInput.addEventListener("keydown", (e)=>{
-    if(e.key === "Enter") gotoConfirmBtn.click();
-  });
+    pageHud(n);
+  }
+  function rememberPosition(target){
+    if(!pdfDoc || target === currentPageNum) return;
+    navBack.push(currentPageNum);
+    if(navBack.length > 50) navBack.shift();
+    navFwd = [];
+  }
 
   // ---------- Saved-books library (also the landing page's recent list) ----------
   const BOOK_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5z"/></svg>';
@@ -1971,6 +2141,8 @@
   function renderBookItem(book){
     const item = document.createElement("div");
     item.className = "cell book-item" + (book.id === currentBookId && pdfDoc ? " current" : "");
+    item.dataset.id = book.id;
+    makeRow(item, { enter: ()=> openBookFromLibrary(book), del: ()=> openDeleteConfirm(book) });
 
     const openEl = document.createElement("button");
     openEl.type = "button";
@@ -2073,6 +2245,8 @@
   deleteConfirmBtn.addEventListener("click", async ()=>{
     const id = pendingDeleteId;
     if(!id) return;
+    const rowList = libraryOverlay.classList.contains("open") ? libraryList : recentList;
+    const rowIndex = rowsIn(rowList).findIndex(r => r.dataset.id === id);
     closeDeleteConfirm();
     await deleteBook(id);
     if(id === currentBookId){
@@ -2087,6 +2261,7 @@
     }
     showToast("تم حذف الكتاب");
     await refreshBookLists();
+    refocusRow(rowList, rowIndex);
   });
 
   // ---------- Quote extraction (custom word-level selection over an OCR'd page) ----------
@@ -2357,7 +2532,9 @@
       quoteSelectImgWrap.insertBefore(canvas, quoteHighlightLayer);
       fitQuoteCanvas();
       quoteWords = await getQuoteWords(quotePageNum, canvas);
-      quoteSelectHint.textContent = "اسحب لتحديد النص، ثم اضغط اقتباس المحدد";
+      quoteSelectHint.textContent = document.documentElement.classList.contains("has-kbd")
+        ? glyphs("اسحب أو استخدم الأسهم لتحديد النص، ثم ↩ للاقتباس")
+        : "اسحب لتحديد النص، ثم اضغط اقتباس المحدد";
     }catch(err){
       console.error("quote page preparation failed", err);
       showToast("تعذر تجهيز الصفحة للتحديد");
@@ -2418,6 +2595,8 @@
   function renderQuoteItem(q){
     const item = document.createElement("div");
     item.className = "cell quote-item";
+    item.dataset.id = q.id;
+    makeRow(item, { enter: ()=> openQuoteSourcePage(q), del: ()=> openQuoteDeleteConfirm(q), copy: ()=> copyQuoteText(q.text) });
 
     const textEl = document.createElement("div");
     textEl.className = "quote-item-text";
@@ -2491,8 +2670,7 @@
     if(!q.bookId){ showToast("لا يوجد كتاب مرتبط بهذا الاقتباس"); return; }
     closeQuotesList();
     if(q.bookId === currentBookId && pdfDoc){
-      scrollToPage(q.pageNum);
-      updatePageIndicator(q.pageNum);
+      jumpToPage(q.pageNum);
       return;
     }
     showToast("جارٍ فتح الكتاب…", 1200);
@@ -2519,10 +2697,12 @@
   quoteDeleteConfirmBtn.addEventListener("click", async ()=>{
     const id = pendingDeleteQuoteId;
     if(!id) return;
+    const rowIndex = rowsIn(quotesList).findIndex(r => r.dataset.id === id);
     closeQuoteDeleteConfirm();
     await deleteQuote(id);
     showToast("تم حذف الاقتباس");
     await refreshQuotesList();
+    refocusRow(quotesList, rowIndex);
   });
 
   // ---------- Night mode ----------
@@ -2533,22 +2713,23 @@
     document.documentElement.classList.toggle("night-mode", nightMode);
     themeColorMeta.setAttribute("content", nightMode ? "#14100c" : "#f6f3ec");
   }
-  nightSwitch.addEventListener("click", ()=>{
+  function toggleNight(){
     nightMode = !nightMode;
     applyNightMode();
     saveSetting("night", nightMode);
-  });
+  }
+  nightSwitch.addEventListener("click", toggleNight);
 
   // ---------- Settings panel toggle ----------
   function closeSettings(){
     settingsPanel.classList.remove("open");
     if(document.body.classList.contains("fullscreen-mode")) armToolbarHide();
   }
-  settingsBtn.addEventListener("click", (e)=>{
-    e.stopPropagation();
+  function toggleSettings(){
     settingsPanel.classList.toggle("open");
     if(document.body.classList.contains("fullscreen-mode")) armToolbarHide();
-  });
+  }
+  settingsBtn.addEventListener("click", (e)=>{ e.stopPropagation(); toggleSettings(); });
   settingsDoneBtn.addEventListener("click", (e)=>{ e.stopPropagation(); closeSettings(); });
 
   // ---------- Swipe a sheet down to dismiss it (phones) ----------
@@ -2692,6 +2873,286 @@
   }
 
   // ---------- Keyboard ----------
+  // The whole reader can be driven from a hardware keyboard alone: an
+  // iPad's Magic Keyboard, a Mac or a PC. Letter shortcuts follow the
+  // physical key (e.code), so they work the same on an Arabic layout as
+  // on an English one. ⌘ on Apple devices is Ctrl elsewhere. "?" shows
+  // the full list, and so does holding ⌘ on Apple devices, as on iPadOS.
+  const IS_APPLE = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || "") || /iPhone|iPad|Macintosh/.test(navigator.userAgent);
+  const rootEl = document.documentElement;
+  const hud = $("hud");
+  const hudIcon = $("hudIcon");
+  const hudTitle = $("hudTitle");
+  const hudValue = $("hudValue");
+  const hudBar = $("hudBar");
+  const hudBarFill = $("hudBarFill");
+  const keysOverlay = $("keysOverlay");
+  const keysCols = $("keysCols");
+  const keysScroll = $("keysScroll");
+  const keysFoot = $("keysFoot");
+  const keysDoneBtn = $("keysDoneBtn");
+  const keysBtn = $("keysBtn");
+
+  // How a key is written on this platform: Apple glyphs on Apple devices,
+  // their names (Ctrl, Alt, …) everywhere else.
+  const KEY_NAMES = IS_APPLE ? {} : { "⌘":"Ctrl", "⌥":"Alt", "⇧":"Shift", "↩":"Enter", "⌫":"Backspace", "esc":"Esc" };
+  function glyphs(s){ return IS_APPLE ? s : s.replace(/[⌘⌥⇧↩⌫]/g, g => KEY_NAMES[g]); }
+  function escHtml(s){ return String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c])); }
+  // "⌘ O" -> two keycaps, ⌘ then O.
+  function keycaps(combo){
+    return '<span class="kc">' + combo.split(" ").map(t => "<kbd>" + escHtml(KEY_NAMES[t] || t) + "</kbd>").join("") + "</span>";
+  }
+  settingsBtn.title = IS_APPLE ? "الإعدادات (⌘,)" : "الإعدادات (Ctrl+,)";
+
+  // ⌘ on Apple devices, Ctrl elsewhere. The other one (Ctrl on a Mac) is
+  // left to the system.
+  function modKey(e){ return IS_APPLE ? e.metaKey : e.ctrlKey; }
+  function strayMod(e){ return IS_APPLE ? e.ctrlKey : e.metaKey; }
+  // Exactly which modifiers are held: "m" ⌘/Ctrl, "a" ⌥/Alt, "s" ⇧/Shift.
+  function modsOf(e){ return (modKey(e) ? "m" : "") + (e.altKey ? "a" : "") + (e.shiftKey ? "s" : ""); }
+  function isLetter(e, ch){ return e.code ? e.code === "Key" + ch.toUpperCase() : (e.key || "").toLowerCase() === ch; }
+  const isPlus = (e)=> e.code === "Equal" || e.code === "NumpadAdd" || e.key === "+" || e.key === "=";
+  const isMinus = (e)=> e.code === "Minus" || e.code === "NumpadSubtract" || e.key === "-" || e.key === "−";
+  const isZero = (e)=> e.code === "Digit0" || e.code === "Numpad0" || e.key === "0" || e.key === "٠" || e.key === "۰";
+  const isFaster = (e)=> e.code === "Period" || e.key === "." || e.key === ">";
+  const isSlower = (e)=> e.code === "Comma" || e.key === "," || e.key === "<";
+  const isHelp = (e)=> e.key === "?" || e.key === "؟" || (e.code === "Slash" && (e.shiftKey || modKey(e)));
+  // 1–9 typed straight onto the book (Arabic-Indic digits too).
+  function typedDigit(e){
+    if(e.shiftKey) return null;
+    const k = toWesternDigits(e.key || "");
+    if(/^[1-9]$/.test(k)) return k;
+    const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code || "");
+    return m ? m[1] : null;
+  }
+  function isTypingTarget(el){
+    return !!el && (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && el.type !== "range") || el.isContentEditable);
+  }
+
+  // ----- Keyboard focus -----
+  let lastKeyboard = false;
+  let kbdSeen = loadSetting("kbdSeen", false);
+  if(kbdSeen || matchMedia("(hover:hover) and (pointer:fine)").matches) rootEl.classList.add("has-kbd");
+  document.addEventListener("pointerdown", ()=>{
+    lastKeyboard = false;
+    rootEl.classList.remove("kbd-nav");
+  }, true);
+  // The first time a keyboard is used, say once where the list is.
+  function noteKeyboard(e){
+    if(["Meta", "Control", "Alt", "Shift", "CapsLock"].includes(e.key)) return;
+    rootEl.classList.add("has-kbd");
+    if(kbdSeen) return;
+    kbdSeen = true;
+    saveSetting("kbdSeen", true);
+    if(!isHelp(e)) setTimeout(()=> showToast("تلميح: اضغط ? لعرض كل اختصارات لوحة المفاتيح", 5000), 500);
+  }
+
+  const FOCUSABLE = 'button:not([disabled]), input:not([disabled]):not([type=file]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  function shown(el){ return el.getClientRects().length > 0; }
+  function focusablesIn(root){ return Array.from(root.querySelectorAll(FOCUSABLE)).filter(shown); }
+  function rowsIn(root){ return Array.from(root.querySelectorAll(".kbd-row")).filter(shown); }
+  // Scrolls only the list the element sits in. scrollIntoView could also
+  // scroll the page's own overflow:hidden containers out of place.
+  function revealInScroller(el){
+    const sc = el.closest(".sheet-body, .keys-scroll, #dropzone");
+    if(!sc) return;
+    const r = el.getBoundingClientRect(), b = sc.getBoundingClientRect();
+    if(r.top < b.top + 4) sc.scrollTop -= (b.top - r.top) + 12;
+    else if(r.bottom > b.bottom - 4) sc.scrollTop += (r.bottom - b.bottom) + 12;
+  }
+  function focusEl(el){
+    if(!el) return;
+    el.focus({ preventScroll: true });
+    revealInScroller(el);
+  }
+  // A list row the arrow keys move through, with what Return, ⌫ and C do
+  // on it.
+  function makeRow(el, actions){
+    el.classList.add("kbd-row");
+    el.tabIndex = -1;
+    el._kbd = actions;
+    return el;
+  }
+  function moveRow(rows, dir){
+    if(!rows.length) return;
+    const a = document.activeElement;
+    const cur = rows.findIndex(r => r === a || r.contains(a));
+    let i;
+    if(dir === "first") i = 0;
+    else if(dir === "last") i = rows.length - 1;
+    else if(cur < 0) i = dir > 0 ? 0 : rows.length - 1;
+    else i = Math.max(0, Math.min(rows.length - 1, cur + dir));
+    focusEl(rows[i]);
+  }
+  // After a row is deleted, keep keyboard focus at the same place in the list.
+  function refocusRow(list, index){
+    if(!lastKeyboard || index < 0) return;
+    const rows = rowsIn(list);
+    if(rows.length) focusEl(rows[Math.min(index, rows.length - 1)]);
+  }
+  function listKeys(rows, e){
+    if(!rows.length) return false;
+    const m = modsOf(e), a = document.activeElement;
+    if(m === "" && (e.key === "ArrowDown" || e.key === "ArrowUp")){
+      moveRow(rows, e.key === "ArrowDown" ? 1 : -1);
+      e.preventDefault(); return true;
+    }
+    if(m === "" && (e.key === "Home" || e.key === "End")){
+      moveRow(rows, e.key === "Home" ? "first" : "last");
+      e.preventDefault(); return true;
+    }
+    const row = a && a.closest ? a.closest(".kbd-row") : null;
+    if(!row || !rows.includes(row) || !row._kbd) return false;
+    const act = row._kbd;
+    if(e.key === "Enter" && m === "" && a === row && act.enter) act.enter();
+    else if((e.key === "Backspace" || e.key === "Delete") && (m === "" || m === "m") && act.del) act.del();
+    else if(isLetter(e, "c") && (m === "" || m === "m") && act.copy) act.copy();
+    else return false;
+    e.preventDefault();
+    return true;
+  }
+
+  // Dialogs and sheets, topmost first, each with how it closes.
+  function layerClosers(){
+    return [
+      [keysOverlay, closeKeys],
+      [quoteDeleteOverlay, closeQuoteDeleteConfirm],
+      [deleteOverlay, closeDeleteConfirm],
+      [quoteComposeOverlay, closeQuoteCompose],
+      [quoteSelectOverlay, closeQuoteSelect],
+      [gotoOverlay, closeGotoModal],
+      [resumeOverlay, ()=> resumeOverlay.classList.remove("open")],
+      [syncOverlay, closeSyncOverlay],
+      [syncListOverlay, closeSyncList],
+      [quotesListOverlay, closeQuotesList],
+      [libraryOverlay, closeLibrary]
+    ];
+  }
+  function topLayer(){
+    for(const [el] of layerClosers()) if(el.classList.contains("open")) return el;
+    return settingsPanel.classList.contains("open") ? settingsPanel : null;
+  }
+  // Escape closes whatever is on top: the topmost dialog, else the
+  // settings panel, else the sync banner, else fullscreen.
+  function closeTopLayer(){
+    for(const [el, close] of layerClosers()){
+      if(el.classList.contains("open")){ close(); return true; }
+    }
+    if(settingsPanel.classList.contains("open")){ closeSettings(); return true; }
+    return false;
+  }
+  function escapeKey(){
+    if(closeTopLayer()) return;
+    if(!syncBanner.hidden){ syncBannerCloseBtn.click(); return; }
+    if(pseudoFullscreen){ exitFullscreen(); return; }
+    const a = document.activeElement;
+    if(a && a !== document.body) a.blur();
+  }
+
+  // When a dialog opens from the keyboard, focus moves into it: its field,
+  // its current or first row, else its default button. When it closes,
+  // focus goes back to the list underneath, if there is one.
+  function focusInitial(layer){
+    if(!layer.classList.contains("open")) return;
+    const a = document.activeElement;
+    if(a && a !== document.body && layer.contains(a)) return;
+    const auto = Array.from(layer.querySelectorAll("[data-autofocus]")).find(shown);
+    const rows = rowsIn(layer);
+    const row = rows.find(r => r.classList.contains("current")) || rows.find(r => r.tagName !== "BUTTON") || rows[0];
+    const def = Array.from(layer.querySelectorAll(".btn.accent, .btn.danger")).find(shown);
+    focusEl(auto || row || def || focusablesIn(layer)[0]);
+  }
+  function onLayerOpen(el){
+    el._returnFocus = document.activeElement;
+    if(!lastKeyboard || el.hasAttribute("data-no-autofocus") || (el === keysOverlay && keysTransient)) return;
+    setTimeout(()=> focusInitial(el), 0);
+  }
+  function onLayerClose(el){
+    const a = document.activeElement;
+    if(a && el.contains(a)) a.blur();
+    const back = el._returnFocus;
+    el._returnFocus = null;
+    if(lastKeyboard && back && back !== document.body && back.isConnected &&
+       back.closest(".modal-overlay.open, #settingsPanel.open")) focusEl(back);
+  }
+  const layerWatcher = new MutationObserver((records)=>{
+    for(const r of records){
+      const el = r.target;
+      const open = el.classList.contains("open");
+      if(open === !!el._kbdOpen) continue;
+      el._kbdOpen = open;
+      if(open) onLayerOpen(el); else onLayerClose(el);
+    }
+  });
+  [settingsPanel, ...document.querySelectorAll(".modal-overlay")].forEach(el =>
+    layerWatcher.observe(el, { attributes: true, attributeFilter: ["class"] }));
+
+  // Tab stays inside an open dialog or the settings panel.
+  function trapTab(layer, e){
+    const root = layer === settingsPanel ? settingsPanel : (layer.querySelector(".modal-card") || layer);
+    const list = focusablesIn(root);
+    if(!list.length) return;
+    e.preventDefault();
+    const a = document.activeElement;
+    let n = list.indexOf(a);
+    if(n >= 0) n += e.shiftKey ? -1 : 1;
+    else if(a && root.contains(a)){
+      const after = list.findIndex(el => a.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+      n = e.shiftKey ? (after < 0 ? list.length - 1 : after - 1) : (after < 0 ? 0 : after);
+    } else n = e.shiftKey ? list.length - 1 : 0;
+    focusEl(list[(n + list.length) % list.length]);
+  }
+
+  // A field or slider in a dialog/panel that has since closed can keep
+  // keyboard focus while invisible (Safari especially) and swallow the
+  // keys — drop that focus so they reach the book again.
+  function liveFocus(){
+    const el = document.activeElement;
+    if(!el || el === document.body) return null;
+    if(el.closest(".modal-overlay:not(.open), #settingsPanel:not(.open)")){ el.blur(); return null; }
+    return el;
+  }
+  // A mouse/touch click shouldn't leave a button holding focus: a later
+  // Space or Enter would otherwise "press" it again (e.g. leave fullscreen).
+  document.addEventListener("click", (e)=>{
+    const b = e.target.closest && e.target.closest("button");
+    if(b && e.detail > 0) b.blur();
+  }, true);
+
+  // ----- HUD -----
+  const HUD_ICONS = {
+    zoom: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20M10.5 8v5M8 10.5h5"/></svg>',
+    speed: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 17a8.5 8.5 0 1 1 15.6 0"/><path d="M12 13.5l4.2-4.2"/></svg>',
+    moon: '<svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg>',
+    sun: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></svg>',
+    play: '<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>',
+    timer: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.3 2.3M9.5 2.5h5"/></svg>',
+    page: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/></svg>',
+    // Right-to-left: "back" points right, "forward" points left.
+    back: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
+    forward: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>'
+  };
+  let hudTimer = null;
+  // level: 0–1 for a filled bar, or nothing for none.
+  function showHud(icon, title, value, level){
+    hudIcon.innerHTML = HUD_ICONS[icon] || "";
+    hudTitle.textContent = title;
+    hudValue.textContent = value;
+    hudBar.hidden = level == null;
+    if(level != null) hudBarFill.style.width = Math.round(Math.max(0, Math.min(1, level)) * 100) + "%";
+    hud.classList.add("show");
+    clearTimeout(hudTimer);
+    hudTimer = setTimeout(()=> hud.classList.remove("show"), 1400);
+  }
+  // The page number is in the toolbar; only fullscreen, where it's hidden,
+  // needs it shown after a jump.
+  function pageHud(n){
+    if(!document.body.classList.contains("fullscreen-mode")) return;
+    showHud("page", "الصفحة", n + " من " + numPages, n / numPages);
+  }
+
+  // ----- Scrolling -----
   // Arrow / Page keys glide the book toward a target that every press
   // adds to, so quick taps and a held key (auto-repeat) all add up into
   // one continuous eased motion. (Native smooth scrolling restarted from
@@ -2699,7 +3160,9 @@
   // taps, and held keys jumped in steps.)
   const KEY_STEP = 60;
   let keyTarget = null, keyPos = 0, keyLastSet = 0, keyRaf = null, keyLastTs = 0;
+  let pageNavTarget = null; // the page ←/→ is gliding to, so quick presses add up
   function keyScrollBy(delta){
+    pageNavTarget = null;
     const max = Math.max(0, viewer.scrollHeight - viewer.clientHeight);
     if(autoplay){ // auto-scroll owns the motion — just nudge it along
       viewer.scrollTop = Math.max(0, Math.min(max, viewer.scrollTop + delta));
@@ -2707,6 +3170,14 @@
     }
     if(keyTarget == null){ keyPos = viewer.scrollTop; keyLastSet = viewer.scrollTop; }
     keyTarget = Math.max(0, Math.min(max, (keyTarget == null ? keyPos : keyTarget) + delta));
+    if(!keyRaf){ keyLastTs = performance.now(); keyRaf = requestAnimationFrame(keyScrollStep); }
+  }
+  function keyGlideTo(top){
+    const max = Math.max(0, viewer.scrollHeight - viewer.clientHeight);
+    top = Math.max(0, Math.min(max, top));
+    if(autoplay){ viewer.scrollTop = top; return; }
+    if(keyTarget == null){ keyPos = viewer.scrollTop; keyLastSet = viewer.scrollTop; }
+    keyTarget = top;
     if(!keyRaf){ keyLastTs = performance.now(); keyRaf = requestAnimationFrame(keyScrollStep); }
   }
   function keyScrollStep(ts){
@@ -2729,84 +3200,382 @@
   }
   function keyScrollTo(top){
     keyTarget = null;
+    pageNavTarget = null;
     viewer.scrollTop = top;
+  }
+  // The last page whose top edge is at or above the top of the view.
+  function pageAtTop(){
+    const vt = viewer.getBoundingClientRect().top + 2;
+    let lo = rangeStart, hi = rangeEnd, best = rangeStart;
+    while(lo <= hi){
+      const mid = (lo + hi) >> 1;
+      if(wrapperOf.get(mid).getBoundingClientRect().top <= vt){ best = mid; lo = mid + 1; }
+      else hi = mid - 1;
+    }
+    return best;
+  }
+  // Next/previous whole page (dir +1/-1), its top edge glided to the top
+  // of the view. "Previous" first returns to the top of the page you're
+  // partway into, like turning back in a real book.
+  function stepPage(dir){
+    let n;
+    if(pageNavTarget != null && keyTarget != null) n = pageNavTarget + dir;
+    else {
+      const top = pageAtTop();
+      const into = viewer.getBoundingClientRect().top - wrapperOf.get(top).getBoundingClientRect().top;
+      n = dir > 0 ? top + 1 : (into > 4 ? top : top - 1);
+    }
+    n = Math.max(rangeStart, Math.min(rangeEnd, n));
+    const wrap = wrapperOf.get(n);
+    if(!wrap) return;
+    keyGlideTo(viewer.scrollTop + wrap.getBoundingClientRect().top - viewer.getBoundingClientRect().top);
+    pageNavTarget = keyTarget != null ? n : null;
+    pageHud(n);
+  }
+  function jumpToEdge(end){
+    const n = end ? rangeEnd : rangeStart;
+    rememberPosition(n);
+    keyScrollTo(end ? viewer.scrollHeight : 0);
+    pageHud(n);
+  }
+  // [ and ]: back to where you were before a jump, and forward again.
+  function navHistory(dir){
+    const from = dir < 0 ? navBack : navFwd, to = dir < 0 ? navFwd : navBack;
+    const title = dir < 0 ? "رجوع" : "تقدّم";
+    if(!from.length){
+      showHud(dir < 0 ? "back" : "forward", title, dir < 0 ? "لا يوجد موضع سابق" : "لا يوجد موضع تالٍ");
+      return;
+    }
+    const n = from.pop();
+    to.push(currentPageNum);
+    scrollToPage(n);
+    updatePageIndicator(n);
+    showHud(dir < 0 ? "back" : "forward", title, "صفحة " + n + " من " + numPages, n / numPages);
+  }
+
+  // ----- Settings by key, each confirmed in the HUD -----
+  function zoomBy(dir, fine){
+    const z = zoomPercent;
+    setZoom(fine ? z + dir : (dir > 0 ? Math.floor(z / 5) * 5 + 5 : Math.ceil(z / 5) * 5 - 5));
+    showHud("zoom", "حجم الصفحة", zoomHint.textContent, (zoomPercent - ZOOM_MIN) / (ZOOM_MAX - ZOOM_MIN));
+  }
+  function resetZoom(){
+    setZoom(100);
+    showHud("zoom", "حجم الصفحة", zoomHint.textContent, (zoomPercent - ZOOM_MIN) / (ZOOM_MAX - ZOOM_MIN));
+  }
+  function speedBy(dir){
+    setSpeed(speedValue + dir);
+    showHud("speed", "سرعة التمرير التلقائي", speedValue + " من " + SPEED_MAX, (speedValue - SPEED_MIN) / (SPEED_MAX - SPEED_MIN));
+  }
+  function toggleAutoplayKey(){
+    if(autoplay){ stopAutoplay(); showHud("pause", "التمرير التلقائي", "متوقف"); }
+    else { startAutoplay(); if(autoplay) showHud("play", "التمرير التلقائي", "يعمل · السرعة " + speedValue); }
+  }
+  function toggleNightKey(){
+    toggleNight();
+    showHud(nightMode ? "moon" : "sun", "الوضع الليلي", nightMode ? "يعمل" : "متوقف");
+  }
+  // T: 15 → 30 → 45 → 60 minutes → off.
+  function cycleSleep(){
+    const steps = [15, 30, 45, 60];
+    const i = steps.indexOf(sleepMinutes);
+    if(i === steps.length - 1){
+      cancelSleepTimer();
+      showHud("timer", "مؤقت النوم", "متوقف");
+    } else {
+      startSleepTimer(steps[i + 1], true);
+      showHud("timer", "مؤقت النوم", "تنطفئ الشاشة بعد " + steps[i + 1] + " دقيقة", (i + 2) / steps.length);
+    }
   }
   function toggleFullscreen(){
     if(isRealFullscreen() || pseudoFullscreen) exitFullscreen();
     else enterFullscreen();
   }
-  // A field or slider in a dialog/panel that has since closed can keep
-  // keyboard focus while invisible (Safari especially) and swallow the
-  // keys — drop that focus so they reach the book again.
-  function liveFocus(){
-    const el = document.activeElement;
-    if(!el || el === document.body) return null;
-    if(el.closest(".modal-overlay:not(.open), #settingsPanel:not(.open)")){ el.blur(); return null; }
-    return el;
+
+  // ----- The shortcuts list -----
+  function shortcutGroups(){
+    const R = (label, keys, sub, pair)=> ({ label, keys, sub, pair });
+    const tools = [
+      R("فتح ملف PDF", ["⌘ O", "O"]),
+      R("مكتبتي", ["L"]),
+      R("اقتباس نص من الصفحة", ["Q"]),
+      R("الاقتباسات المحفوظة", ["⇧ Q"])
+    ];
+    if(syncOn()){
+      tools.push(R("مواضع قراءتك على أجهزتك", ["P"]));
+      tools.push(R("رفع صفحتي الآن", ["⇧ P"]));
+    }
+    tools.push(
+      R("الإعدادات", ["⌘ ,", "S"]),
+      R("عرض هذه القائمة", ["?"], IS_APPLE ? "أو اضغط مطولًا على ⌘" : ""),
+      R("إغلاق النافذة أو اللوحة", ["esc"])
+    );
+    return [
+      { title: "التنقل في الكتاب", rows: [
+        R("تمرير للأسفل / للأعلى", ["↓", "↑"], "اضغط مطولًا لتمرير متواصل", true),
+        R("شاشة للأسفل / للأعلى", ["⌥ ↓", "⌥ ↑"], "أو Page Down / Page Up", true),
+        R("الصفحة التالية / السابقة", ["←", "→"], "باتجاه القراءة العربية", true),
+        R("بداية / نهاية الكتاب", ["⌘ ↑", "⌘ ↓"], "أو Home / End", true),
+        R("الانتقال إلى صفحة", ["G"], "أو اكتب رقم الصفحة مباشرة"),
+        R("رجوع / تقدّم بين المواضع", ["[", "]"], "يعيدك إلى حيث كنت قبل آخر قفزة", true)
+      ]},
+      { title: "العرض", rows: [
+        R("تكبير / تصغير الصفحة", ["⌘ +", "⌘ −"], "أو + / − وحدهما · أضف ⌥ لخطوة 1%", true),
+        R("بعرض الشاشة (100%)", ["⌘ 0", "0"]),
+        R("ملء الشاشة", ["F"]),
+        R("الوضع الليلي", ["N"])
+      ]},
+      { title: "التمرير التلقائي", rows: [
+        R("تشغيل / إيقاف", ["مسافة"]),
+        R("أسرع / أبطأ", [".", ","], "", true),
+        R("مؤقت النوم", ["T"], "15 ← 30 ← 45 ← 60 دقيقة ← إيقاف")
+      ]},
+      { title: "الكتب والأدوات", rows: tools },
+      { title: "في القوائم والنوافذ", rows: [
+        R("التنقل بين العناصر", ["↓", "↑"], "و Tab للتنقل بين الأزرار", true),
+        R("فتح / تأكيد", ["↩"]),
+        R("حذف العنصر المحدد", ["⌫"]),
+        R("نسخ الاقتباس المحدد", ["C"]),
+        R("حفظ الاقتباس", ["⌘ ↩"]),
+        R("في «الانتقال إلى صفحة»: صفحة ±1", ["↑", "↓"], "و Page Up / Page Down بعشر صفحات", true)
+      ]},
+      { title: "تحديد نص للاقتباس", rows: [
+        R("توسيع التحديد كلمةً", ["←", "→"], "", true),
+        R("توسيع التحديد سطرًا", ["↓", "↑"], "", true),
+        R("تحريك بداية التحديد", ["⇧"], "مع الأسهم"),
+        R("تحديد كل الصفحة", ["⌘ A"]),
+        R("اقتباس المحدد", ["↩"])
+      ]}
+    ];
   }
-  // A mouse/touch click shouldn't leave a button holding focus: a later
-  // Space or Enter would otherwise "press" it again (e.g. leave fullscreen).
-  document.addEventListener("click", (e)=>{
-    const b = e.target.closest && e.target.closest("button");
-    if(b && e.detail > 0) b.blur();
-  }, true);
+  function renderKeys(){
+    keysCols.innerHTML = shortcutGroups().map(g =>
+      '<section class="keys-group"><h4>' + escHtml(g.title) + "</h4>" +
+      g.rows.map(r =>
+        '<div class="keys-row"><span class="keys-label">' + escHtml(glyphs(r.label)) +
+        (r.sub ? "<small>" + escHtml(glyphs(r.sub)) + "</small>" : "") +
+        '</span><span class="keys-keys">' +
+        r.keys.map(keycaps).join(r.pair ? '<span class="keys-sep">/</span>' : '<span class="keys-sep">أو</span>') +
+        "</span></div>"
+      ).join("") + "</section>"
+    ).join("");
+    keysFoot.textContent = "الاختصارات تعمل بلوحة المفاتيح العربية والإنجليزية" +
+      (IS_APPLE ? " · اضغط مطولًا على ⌘ في أي وقت لعرض هذه القائمة" : "");
+  }
+  let keysTransient = false; // shown only while ⌘ is held
+  function openKeys(transient){
+    renderKeys();
+    keysScroll.scrollTop = 0;
+    keysTransient = !!transient;
+    settingsPanel.classList.remove("open");
+    keysOverlay.classList.add("open");
+  }
+  function closeKeys(){
+    keysOverlay.classList.remove("open");
+    keysTransient = false;
+  }
+  function toggleKeys(){
+    if(keysOverlay.classList.contains("open")) closeKeys(); else openKeys(false);
+  }
+  keysDoneBtn.addEventListener("click", closeKeys);
+  keysOverlay.addEventListener("click", (e)=>{ if(e.target === keysOverlay) closeKeys(); });
+  keysBtn.addEventListener("click", ()=>{ closeSettings(); openKeys(false); });
+
+  // Hold ⌘ (Apple devices) to peek at the list; let go to hide it.
+  let cmdHoldTimer = null;
+  function armCmdHold(e){
+    if(!IS_APPLE || e.repeat || keysOverlay.classList.contains("open")) return;
+    clearTimeout(cmdHoldTimer);
+    cmdHoldTimer = setTimeout(()=>{
+      if(!isTypingTarget(document.activeElement) && sleepDimOverlay.hidden) openKeys(true);
+    }, 850);
+  }
+  document.addEventListener("keyup", (e)=>{
+    if(e.key !== "Meta") return;
+    clearTimeout(cmdHoldTimer);
+    if(keysTransient) closeKeys();
+  });
+  window.addEventListener("blur", ()=>{
+    clearTimeout(cmdHoldTimer);
+    if(keysTransient) closeKeys();
+  });
+
+  // ----- Keys inside dialogs and sheets -----
+  // Quote selection: arrows grow the selection word by word (← is forward
+  // in Arabic) or line by line; with ⇧ they move its start instead.
+  function quoteLineNeighbor(i, dir){
+    const w = quoteWords[i];
+    const cx = (w.bbox.x0 + w.bbox.x1) / 2;
+    let j = i;
+    while(j >= 0 && j < quoteWords.length && quoteWords[j].lineIdx === w.lineIdx) j += dir;
+    if(j < 0 || j >= quoteWords.length) return dir > 0 ? quoteWords.length - 1 : 0;
+    const line = quoteWords[j].lineIdx;
+    let best = j, bestDist = Infinity;
+    for(let k = j; k >= 0 && k < quoteWords.length && quoteWords[k].lineIdx === line; k += dir){
+      const b = quoteWords[k].bbox;
+      const d = Math.abs((b.x0 + b.x1) / 2 - cx);
+      if(d < bestDist){ bestDist = d; best = k; }
+    }
+    return best;
+  }
+  function quoteSelectKey(e){
+    const m = modsOf(e), a = document.activeElement;
+    if(e.key === "Enter" && m === "" && !(a && a.tagName === "BUTTON")){
+      e.preventDefault();
+      if(quoteStartIdx != null) quoteSelectConfirmBtn.click();
+      return;
+    }
+    if(!quoteWords.length) return;
+    if(m === "m" && isLetter(e, "a")){
+      e.preventDefault();
+      quoteStartIdx = 0; quoteEndIdx = quoteWords.length - 1;
+      renderQuoteSelection();
+      return;
+    }
+    const step = { ArrowLeft: ["word", 1], ArrowRight: ["word", -1], ArrowDown: ["line", 1], ArrowUp: ["line", -1] }[e.key];
+    if(!step || (m !== "" && m !== "s")) return;
+    e.preventDefault();
+    if(quoteStartIdx == null){
+      quoteStartIdx = quoteEndIdx = 0;
+      renderQuoteSelection();
+      return;
+    }
+    const moveStart = m === "s";
+    const from = moveStart ? quoteStartIdx : quoteEndIdx;
+    const to = step[0] === "word"
+      ? Math.max(0, Math.min(quoteWords.length - 1, from + step[1]))
+      : quoteLineNeighbor(from, step[1]);
+    if(moveStart) quoteStartIdx = to; else quoteEndIdx = to;
+    renderQuoteSelection();
+  }
+  function handleLayerKey(layer, e){
+    const m = modsOf(e);
+    let a = document.activeElement;
+    // Focus left behind on the page underneath: a modal dialog takes it.
+    if(a && a !== document.body && !layer.contains(a)){ a.blur(); a = null; }
+    const typing = isTypingTarget(a);
+
+    if(layer === keysOverlay){
+      const scroll = { ArrowDown: 60, ArrowUp: -60, PageDown: keysScroll.clientHeight * 0.85, PageUp: -keysScroll.clientHeight * 0.85 }[e.key];
+      if(scroll && m === ""){ keysScroll.scrollTop += scroll; e.preventDefault(); }
+      else if(e.key === "Enter" && !(a && a.tagName === "BUTTON")){ closeKeys(); e.preventDefault(); }
+      return;
+    }
+    if(layer === quoteComposeOverlay){
+      if(e.key === "Enter" && m === "m"){ e.preventDefault(); quoteComposeSaveBtn.click(); }
+      return;
+    }
+    if(layer === quoteSelectOverlay){ quoteSelectKey(e); return; }
+    if(layer === gotoOverlay){
+      if(e.key === "Enter" && !(a && a.tagName === "BUTTON")){ e.preventDefault(); confirmGoto(); return; }
+      const step = { ArrowUp: 1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[e.key];
+      if(a === gotoInput && step && m === ""){
+        e.preventDefault();
+        setGotoValue((parseInt(toWesternDigits(gotoInput.value), 10) || currentPageNum) + step);
+      }
+      return;
+    }
+    if(!typing && listKeys(rowsIn(layer), e)) return;
+    // Return presses the dialog's default (bold) button.
+    if(e.key === "Enter" && m === "" && !typing && !(a && a.tagName === "BUTTON")){
+      const def = Array.from(layer.querySelectorAll(".btn.accent, .btn.danger")).find(shown);
+      if(def){ e.preventDefault(); def.click(); }
+    }
+  }
+  // Settings panel: ↑/↓ walk its controls; ←/→ still move a slider.
+  function settingsNavKey(e, a, typing){
+    if(typing || !a || !settingsPanel.contains(a) || modsOf(e) !== "") return false;
+    if(e.key !== "ArrowDown" && e.key !== "ArrowUp") return false;
+    const list = focusablesIn(settingsPanel);
+    const i = list.indexOf(a);
+    focusEl(list[Math.max(0, Math.min(list.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))]);
+    e.preventDefault();
+    return true;
+  }
+  // Start screen: ↑/↓ move between "choose a PDF" and the recent books.
+  function landingKey(e){
+    if(dropzone.classList.contains("hide")) return false;
+    return listKeys([openBtnBig].concat(rowsIn(recentList)), e);
+  }
+
+  // ----- Reader shortcuts -----
+  function globalKey(e, a, m){
+    const k = e.key, once = !e.repeat, book = !!pdfDoc;
+    const ms = m.replace("s", ""); // for keys that need ⇧ on some layouts (+, ?, >)
+    const onSlider = !!a && a.tagName === "INPUT"; // a focused slider keeps its arrow keys
+    const onButton = !!a && a.tagName === "BUTTON";
+    let digit;
+    // Navigation
+    if(book && !onSlider && (k === "ArrowDown" || k === "ArrowUp") && (m === "" || m === "a" || m === "m")){
+      const down = k === "ArrowDown";
+      if(m === "") keyScrollBy(down ? KEY_STEP : -KEY_STEP);
+      else if(m === "a") keyScrollBy((down ? 1 : -1) * viewer.clientHeight * 0.85);
+      else jumpToEdge(down);
+    }
+    else if(book && !onSlider && (k === "ArrowLeft" || k === "ArrowRight") && m === "") stepPage(k === "ArrowLeft" ? 1 : -1);
+    else if(book && (k === "PageDown" || k === "PageUp") && m === "") keyScrollBy((k === "PageDown" ? 1 : -1) * viewer.clientHeight * 0.85);
+    else if(book && !onSlider && (k === "Home" || k === "End") && m === "") jumpToEdge(k === "End");
+    else if(book && (e.code === "Space" || k === " ") && m === ""){
+      if(onButton) return; // a keyboard-focused button: let Space press it
+      if(once) toggleAutoplayKey();
+    }
+    else if(k === "Enter" && m === "" && !onButton && !syncBanner.hidden) syncBannerGoBtn.click();
+    else if(book && m === "" && isLetter(e, "g")){ if(once) openGoto(); }
+    else if(book && isZero(e) && (ms === "" || ms === "m")) resetZoom();
+    else if(book && m === "" && (digit = typedDigit(e))) openGoto(digit);
+    else if(book && (e.code === "BracketLeft" || e.code === "BracketRight") && (m === "" || m === "m")){
+      if(once) navHistory(e.code === "BracketLeft" ? -1 : 1);
+    }
+    // View
+    else if(book && isPlus(e) && (ms === "" || ms === "m" || ms === "a")) zoomBy(1, ms === "a");
+    else if(book && isMinus(e) && (ms === "" || ms === "m" || ms === "a")) zoomBy(-1, ms === "a");
+    else if(book && m === "" && isLetter(e, "f")){ if(once) toggleFullscreen(); }
+    else if(m === "" && isLetter(e, "n")){ if(once) toggleNightKey(); }
+    // Auto-scroll
+    else if(book && ms === "" && isFaster(e)) speedBy(1);
+    else if(book && ms === "" && isSlower(e)) speedBy(-1);
+    else if(book && m === "" && isLetter(e, "t")){ if(once) cycleSleep(); }
+    // Books and tools
+    else if((m === "" || m === "m") && isLetter(e, "o")){ if(once) fileInput.click(); }
+    else if(m === "" && isLetter(e, "l")){ if(once) openLibrary(); }
+    else if(book && m === "" && isLetter(e, "q")){ if(once) openQuoteSelect(); }
+    else if(m === "s" && isLetter(e, "q")){ if(once) openQuotesList(); }
+    else if(syncOn() && m === "" && isLetter(e, "p")){ if(once) syncPull(); }
+    else if(book && syncOn() && m === "s" && isLetter(e, "p")){ if(once) syncPushNow(); }
+    else if((m === "m" && (e.code === "Comma" || k === ",")) || (m === "" && isLetter(e, "s"))){ if(once) toggleSettings(); }
+    else return;
+    e.preventDefault();
+  }
 
   document.addEventListener("keydown", (e)=>{
-    if(e.key === "Escape"){
-      closeTopLayer();
-      return;
-    }
-    const el = liveFocus();
-    const tag = el ? el.tagName : "";
-    if(tag === "TEXTAREA" || (tag === "INPUT" && el.type !== "range")) return; // typing
-    if(document.querySelector(".modal-overlay.open")) return;
-    if(e.altKey || e.ctrlKey || e.metaKey) return;
-    const onSlider = tag === "INPUT"; // a visible range: arrows adjust it
-    // F — on an English or an Arabic layout ("ب" sits on the same key):
-    // fullscreen reading mode on/off.
-    if(e.code === "KeyF" || e.key === "f" || e.key === "F" || e.key === "ب"){
-      if(pdfDoc && !e.repeat){ e.preventDefault(); toggleFullscreen(); }
-      return;
-    }
-    if(e.code === "Space"){
-      if(tag === "BUTTON") return; // a keyboard-focused button: let Space press it
+    if(e.isComposing || e.keyCode === 229) return; // mid-IME input
+    lastKeyboard = true;
+    rootEl.classList.add("kbd-nav");
+    if(e.key === "Meta"){ armCmdHold(e); return; }
+    clearTimeout(cmdHoldTimer);
+    // A peek held open with ⌘ gives way to the ⌘-shortcut being pressed.
+    if(keysTransient) closeKeys();
+    // Any key wakes the screen the sleep timer turned off.
+    if(!sleepDimOverlay.hidden){ e.preventDefault(); wakeFromSleep(); return; }
+    const a = liveFocus();
+    const typing = isTypingTarget(a);
+    if(!typing) noteKeyboard(e);
+    if(e.key === "Escape"){ escapeKey(); return; }
+    if(strayMod(e)) return;
+    const m = modsOf(e);
+    if(!typing && isHelp(e) && m.replace("s", "") !== "a"){
       e.preventDefault();
-      if(autoplay) stopAutoplay(); else startAutoplay();
+      if(!e.repeat) toggleKeys();
       return;
     }
-    if(!pdfDoc || onSlider) return;
-    const page = viewer.clientHeight * 0.85;
-    switch(e.key){
-      case "ArrowDown": keyScrollBy(KEY_STEP); break;
-      case "ArrowUp": keyScrollBy(-KEY_STEP); break;
-      case "PageDown": keyScrollBy(page); break;
-      case "PageUp": keyScrollBy(-page); break;
-      case "Home": keyScrollTo(0); break;
-      case "End": keyScrollTo(viewer.scrollHeight); break;
-      default: return;
-    }
-    e.preventDefault();
+    const layer = topLayer();
+    if(e.key === "Tab" && layer && (m === "" || m === "s")){ trapTab(layer, e); return; }
+    if(layer && layer !== settingsPanel){ handleLayerKey(layer, e); return; }
+    if(layer === settingsPanel && settingsNavKey(e, a, typing)) return;
+    if(typing) return;
+    if(!pdfDoc && landingKey(e)) return;
+    globalKey(e, a, m);
   });
-  // Escape (desktop) closes whatever is on top — the topmost open dialog,
-  // or else the settings panel.
-  function closeTopLayer(){
-    const closers = [
-      [quoteDeleteOverlay, closeQuoteDeleteConfirm],
-      [deleteOverlay, closeDeleteConfirm],
-      [quoteComposeOverlay, closeQuoteCompose],
-      [quoteSelectOverlay, closeQuoteSelect],
-      [gotoOverlay, closeGotoModal],
-      [resumeOverlay, ()=> resumeOverlay.classList.remove("open")],
-      [syncOverlay, closeSyncOverlay],
-      [syncListOverlay, closeSyncList],
-      [quotesListOverlay, closeQuotesList],
-      [libraryOverlay, closeLibrary]
-    ];
-    for(const [el, close] of closers){
-      if(el.classList.contains("open")){ close(); return; }
-    }
-    settingsPanel.classList.remove("open");
-  }
   resumeOverlay.addEventListener("click", (e)=>{ if(e.target === resumeOverlay) resumeOverlay.classList.remove("open"); });
 
   // ---------- Fullscreen ----------
@@ -2968,10 +3737,11 @@
       acquireWakeLock();
     }
   });
-  sleepDimOverlay.addEventListener("click", ()=>{
+  function wakeFromSleep(){
     sleepDimOverlay.hidden = true;
     if(pdfDoc) acquireWakeLock();
-  });
+  }
+  sleepDimOverlay.addEventListener("click", wakeFromSleep);
   // Retry on real taps too (book, toolbar, settings) — a user-gesture-backed
   // request succeeds in cases where the initial gesture-less one on
   // book-open/restore is silently refused.
@@ -3001,15 +3771,17 @@
     sleepChips.classList.toggle("has-sel", idx >= 0);
     if(idx >= 0) sleepChips.style.setProperty("--i", idx);
   }
-  function startSleepTimer(minutes){
+  function startSleepTimer(minutes, quiet){
     clearTimeout(sleepTimeoutId);
     clearInterval(sleepIntervalId);
     const ms = minutes * 60 * 1000;
     sleepEndTime = Date.now() + ms;
+    sleepMinutes = minutes;
     markSleepChip(minutes);
     sleepTimeoutId = setTimeout(()=>{
       stopAutoplay();
       sleepEndTime = null;
+      sleepMinutes = null;
       markSleepChip(null);
       updateCountdownDisplay();
       clearInterval(sleepIntervalId);
@@ -3019,12 +3791,13 @@
     }, ms);
     sleepIntervalId = setInterval(updateCountdownDisplay, 1000);
     updateCountdownDisplay();
-    showToast("ستُطفأ الشاشة بعد " + minutes + " دقيقة");
+    if(!quiet) showToast("ستُطفأ الشاشة بعد " + minutes + " دقيقة");
   }
   function cancelSleepTimer(){
     clearTimeout(sleepTimeoutId);
     clearInterval(sleepIntervalId);
     sleepEndTime = null;
+    sleepMinutes = null;
     markSleepChip(null);
     updateCountdownDisplay();
   }
@@ -3098,7 +3871,7 @@
     const pos = { key: e.key, page: e.p, total: e.t, name: e.n || "" };
     if(pdfDoc && currentSyncKey() === e.key){
       const n = Math.max(1, Math.min(e.p, numPages));
-      if(n !== currentPageNum){ scrollToPage(n); updatePageIndicator(n); }
+      if(n !== currentPageNum) jumpToPage(n);
       showToast("تابعت من الصفحة " + n, 2600);
       return;
     }
@@ -3243,7 +4016,7 @@
       setBookSyncKey(currentBookId, entry.key);
     }
     const n = Math.max(1, Math.min(entry.r.p, numPages));
-    if(n !== currentPageNum){ scrollToPage(n); updatePageIndicator(n); }
+    if(n !== currentPageNum) jumpToPage(n);
     showToast((entry.type === "same" ? "رُبط الكتابان ✓ — " : "") + "تابعت من الصفحة " + n, 3000);
   });
   syncBannerCloseBtn.addEventListener("click", ()=>{
@@ -3299,6 +4072,7 @@
     const openEl = document.createElement("button");
     openEl.type = "button";
     openEl.className = "book-open";
+    makeRow(item, { enter: ()=> openEl.click() });
     const cover = document.createElement("span");
     cover.className = "book-cover";
     if(local && local.thumb){
