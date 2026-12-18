@@ -1231,7 +1231,7 @@
   // Keep this in sync with version.txt — every deploy should bump both to
   // the same value so the update-checker below only fires for people who
   // are genuinely behind, never for a freshly-loaded copy of the latest.
-  const BUILD_VERSION = "2026-12-18.1";
+  const BUILD_VERSION = "2026-12-18.2";
 
   pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
 
@@ -1654,12 +1654,35 @@
       }
     }catch(e){ /* offline, or the request was blocked — nothing to do */ }
   }
-  updateNowBtn.addEventListener("click", ()=>{
-    // A plain reload() can still be served from a sticky cache (this is
-    // exactly what got reported before) — navigating to a fresh URL
-    // guarantees a real network fetch.
-    location.href = location.pathname + "?v=" + Date.now();
+  updateNowBtn.addEventListener("click", async ()=>{
+    updateNowBtn.disabled = true;
+    updateNowBtn.textContent = "جارٍ التحديث…";
+    // Before reloading: fetch the newest service worker (it takes over at
+    // once) and drop the offline copies of the page itself, so nothing on
+    // the device can hand back the old version. pdf.js and the icons stay
+    // cached for offline use; books, quotes and settings live elsewhere
+    // (IndexedDB / localStorage) and are not touched.
+    try{
+      if("serviceWorker" in navigator){
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map(r => r.update().catch(()=>{})));
+      }
+      if(window.caches){
+        for(const name of await caches.keys()){
+          const cache = await caches.open(name);
+          for(const req of await cache.keys()){
+            const path = new URL(req.url).pathname;
+            if(path.endsWith("/") || path.endsWith("/index.html")) await cache.delete(req);
+          }
+        }
+      }
+    }catch(e){ /* reload anyway */ }
+    // A plain reload() can still be served from a sticky cache —
+    // navigating to a fresh URL guarantees a real network fetch.
+    location.replace(location.pathname + "?v=" + Date.now());
   });
+  // Tidy the "?v=…" an update reload added back off the address.
+  if(/[?&]v=/.test(location.search)) history.replaceState(null, "", location.pathname);
   updateDismissBtn.addEventListener("click", ()=>{ updateBanner.hidden = true; });
   checkForUpdate();
   // A home-screen standalone app can stay "open" (suspended, not reloaded)

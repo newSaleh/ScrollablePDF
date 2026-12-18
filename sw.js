@@ -7,7 +7,7 @@
 // CACHE_NAME is tied to the app's own version string — bump it together
 // with BUILD_VERSION/version.txt on every deploy so old clients pick up a
 // fresh cache instead of being stuck on stale precached files forever.
-const CACHE_NAME = "scrollablepdf-2026-12-18.1";
+const CACHE_NAME = "scrollablepdf-2026-12-18.2";
 const PRECACHE_URLS = [
   "./",
   "index.html",
@@ -54,14 +54,27 @@ self.addEventListener("fetch", (event) => {
     // Network-first: an online visit always gets the latest page (so the
     // existing update-checker/banner keeps working normally), and only
     // falls back to the last cached copy when there's no connection.
+    //
+    // cache:"no-cache" makes that a real check with the server every time:
+    // a plain fetch() may be answered from the browser's own HTTP cache,
+    // which GitHub Pages lets keep the page for 10 minutes — on an iPhone
+    // home-screen app that brought back the old version on every relaunch
+    // even after "تحديث", so the update banner kept coming back. (Unchanged
+    // pages still cost only a tiny "304 Not Modified" reply.)
+    //
+    // Stored under the address without its ?v=… so the offline copy is
+    // always the latest page, whatever address it was loaded from.
+    const key = url.origin + url.pathname;
     event.respondWith(
-      fetch(req)
+      fetch(req.url, { cache: "no-cache", credentials: "same-origin" })
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          if(res.ok){
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(key, copy));
+          }
           return res;
         })
-        .catch(() => caches.match(req).then((res) => res || caches.match("index.html")))
+        .catch(() => caches.match(key).then((res) => res || caches.match(req, { ignoreSearch: true }) || caches.match("index.html")))
     );
     return;
   }
