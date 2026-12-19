@@ -122,6 +122,13 @@
     background:rgba(43,38,33,.9); color:#f3e6cf; border-radius:12px; padding:10px 12px;
     font-size:15px; text-align:center;
   }
+  #errBox {
+    display:none; margin:66px 14px 0; padding:12px 14px; border-radius:12px;
+    background:#f7dcd2; color:#6b2a14; font-size:15px; line-height:1.7; direction:rtl;
+    -webkit-user-select:text; user-select:text; word-wrap:break-word;
+  }
+  body.night #errBox { background:#3d221a; color:#f0c9b8; }
+  #welcome.after-err { padding-top:20px; }
   #loading { display:none; text-align:center; padding:100px 20px; font-size:17px; opacity:.7; }
 </style>
 </head>
@@ -137,14 +144,17 @@
   <button class="btn" id="menuBtn" aria-label="الإعدادات">⚙︎</button>
 </div>
 
+<div id="errBox"></div>
 <div id="welcome">
   <h1>القارئ المريح</h1>
   <p>نسخة خفيفة للأجهزة القديمة: تمرير عمودي، وتمرير تلقائي، ووضع ليلي، وتعود بك إلى صفحتك.</p>
   <label class="wide" for="fileInput">اختر كتاب PDF</label>
   <button class="wide soft" id="urlBtn2">افتح من رابط</button>
+  <button class="wide soft" id="sampleBtn2">جرّب كتابًا تجريبيًا</button>
   <div class="hint">
     • يظهر الكتاب من <b>iCloud Drive</b> عند الاختيار. إن تعذّر فتحه، افتحه أولًا في تطبيق iCloud Drive على الآيباد حتى يُنزَّل، ثم اختره مرة أخرى.<br>
     • آخر كتاب تفتحه يُحفظ هنا ويُفتح تلقائيًا في المرة القادمة.<br>
+    • إصدار الصفحة: <span id="buildVal"></span><br>
     • اجعل القفل التلقائي «أبدًا» من الإعدادات ← عام ← القفل التلقائي، حتى لا تنطفئ الشاشة أثناء التمرير.
   </div>
 </div>
@@ -159,6 +169,7 @@
   <h2 id="sheetTitle">الإعدادات</h2>
   <label class="wide" for="fileInput">فتح كتاب آخر</label>
   <button class="wide soft" id="urlBtn">فتح من رابط</button>
+  <button class="wide soft" id="sampleBtn">كتاب تجريبي</button>
   <button class="wide soft" id="gotoBtn">الانتقال إلى صفحة</button>
   <div class="row">
     <label>حجم الصفحة: <span id="zoomVal"></span>٪ <small>(فوق 100 يقتطع الحواف)</small></label>
@@ -188,6 +199,8 @@
 <script>
 (function(){
   "use strict";
+
+  var BUILD = "2026-12-19.2";
 
   // ---------- small helpers ----------
   function $(id){ return document.getElementById(id); }
@@ -387,42 +400,117 @@
   // ---------- opening a book ----------
   function stripPdf(n){ return String(n || "كتاب").replace(/\.pdf$/i, ""); }
 
+  // What went wrong is shown on the page itself (not only in a short toast),
+  // so a failure on the iPad can be described exactly.
+  function showError(lines){
+    var box = $("errBox");
+    box.innerHTML = "";
+    for(var i=0;i<lines.length;i++){
+      var d = document.createElement("div"); d.textContent = lines[i]; box.appendChild(d);
+    }
+    box.style.display = "block";
+    $("welcome").className = "after-err";
+    $("loading").style.display = "none";
+    if(!pdfDoc) $("welcome").style.display = "block";
+  }
+  function errText(err){
+    if(!err) return "خطأ غير معروف";
+    var t = (err.name ? err.name + ": " : "") + (err.message || String(err));
+    return t.slice(0, 300);
+  }
+
+  // If pdf.js's background worker fails on this browser, load the worker's
+  // code into the page itself and try again: slower, but it runs anywhere.
+  var mainThreadMode = false;
+  function useMainThread(cb){
+    if(mainThreadMode) return cb();
+    var sc = document.createElement("script");
+    sc.src = "vendor/pdf.worker.min.js";
+    sc.onload = function(){ mainThreadMode = true; cb(); };
+    sc.onerror = function(){ cb(new Error("worker script failed to load")); };
+    document.getElementsByTagName("head")[0].appendChild(sc);
+  }
+
   function openBytes(buf, name, persist){
     stopPlay();
     hideBanner();
+    $("errBox").style.display = "none";
     $("welcome").style.display = "none";
     $("loading").style.display = "block";
+    $("loading").textContent = "جارٍ فتح الكتاب…";
     viewer.innerHTML = "";
     pages = []; tops = [];
     if(pdfDoc){ try{ pdfDoc.destroy(); }catch(e){} pdfDoc = null; }
 
     var size = buf.byteLength;
-    var copy = persist ? buf.slice(0) : null;   // pdf.js takes ownership of the bytes it gets
-    pdfjsLib.getDocument({ data:new Uint8Array(buf) }).promise.then(function(doc){
-      pdfDoc = doc; numPages = doc.numPages;
-      bookName = stripPdf(name);
-      bookKey = doc.fingerprint ? (doc.fingerprint + "_" + size) : null;
-      bookAlias = bookKey ? (load("alias", {})[bookKey] || null) : null;
-      document.title = bookName;
-      if(copy) storeLastBook(name, copy);
-      return doc.getPage(1).then(function(p1){
-        var vp = p1.getViewport({ scale:1 });
-        baseRatio = vp.height / vp.width;
-        buildPages();
+    if(!size){
+      showError(["وصل الملف فارغًا (0 بايت).",
+        "هذا خلل معروف في iOS 9 مع iCloud Drive: افتح الكتاب أولًا في تطبيق iCloud Drive حتى يُنزَّل على الآيباد، ثم اختره هنا مرة أخرى."]);
+      return;
+    }
+    var backup = buf.slice(0);                  // pdf.js takes ownership of the bytes it gets
+    var firstErr = null;
+
+    function attempt(bytes){
+      var task = pdfjsLib.getDocument({ data:new Uint8Array(bytes) });
+      return task.promise.then(function(doc){
+        pdfDoc = doc; numPages = doc.numPages;
+        bookName = stripPdf(name);
+        bookKey = doc.fingerprint ? (doc.fingerprint + "_" + size) : null;
+        bookAlias = bookKey ? (load("alias", {})[bookKey] || null) : null;
+        document.title = bookName;
+        return doc.getPage(1).then(function(p1){
+          var vp = p1.getViewport({ scale:1 });
+          baseRatio = vp.height / vp.width;
+          buildPages();
+        });
       });
-    }).then(function(){
+    }
+    function done(){
       $("loading").style.display = "none";
+      if(persist) storeLastBook(name, backup);
+      backup = null;
       var saved = load("pos_" + (bookKey || bookName), null);
       if(saved) setPosition(saved); else window.scrollTo(0, 0);
       updateInfo(true);
       pump();
       syncCheckRemote();
-    }, function(err){
-      $("loading").style.display = "none";
-      $("welcome").style.display = "block";
-      toast("تعذّر فتح الكتاب. إن كان من iCloud Drive فافتحه هناك أولًا حتى يُنزَّل، ثم اختره من جديد.", 6000);
-      if(window.console) console.warn(err);
+    }
+    function fail(err){
+      showError([
+        "تعذّر فتح الكتاب «" + stripPdf(name) + "».",
+        "حجم الملف: " + (size >= 1048576 ? (size / 1048576).toFixed(1) + " MB" : Math.round(size / 1024) + " KB"),
+        "المحاولة الأولى: " + errText(firstErr),
+        firstErr !== err ? ("المحاولة الثانية (دون worker): " + errText(err)) : "",
+        "إصدار الصفحة: " + BUILD
+      ]);
+      if(window.console) console.warn(firstErr, err);
+    }
+
+    attempt(buf).then(done, function(err){
+      firstErr = err;
+      if(mainThreadMode){ fail(err); return; }
+      if(pdfDoc){ try{ pdfDoc.destroy(); }catch(e){} pdfDoc = null; }
+      viewer.innerHTML = ""; pages = []; tops = [];
+      $("loading").textContent = "محاولة ثانية بطريقة أبطأ…";
+      useMainThread(function(loadErr){
+        if(loadErr){ fail(loadErr); return; }
+        attempt(backup.slice(0)).then(done, fail);
+      });
     });
+  }
+
+  function openSample(){
+    closeSheet();
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", "sample.pdf", true);
+    xhr.responseType = "arraybuffer";
+    xhr.onload = function(){
+      if(xhr.status === 200 && xhr.response) openBytes(xhr.response, "كتاب تجريبي.pdf", false);
+      else showError(["تعذّر تنزيل الكتاب التجريبي: " + xhr.status]);
+    };
+    xhr.onerror = function(){ showError(["تعذّر تنزيل الكتاب التجريبي (اتصال)."]); };
+    xhr.send();
   }
 
   function buildPages(){
@@ -444,10 +532,12 @@
     var f = this.files && this.files[0];
     closeSheet();
     if(!f) return;
+    $("errBox").style.display = "none";
     var rd = new FileReader();
     rd.onload = function(){ openBytes(rd.result, f.name, true); };
     rd.onerror = function(){
-      toast("لم يُقرأ الملف. افتحه أولًا في تطبيق iCloud Drive حتى يُنزَّل على الآيباد، ثم اختره مرة أخرى.", 7000);
+      showError(["لم يستطع المتصفح قراءة الملف «" + f.name + "» (" + errText(rd.error) + ").",
+        "افتحه أولًا في تطبيق iCloud Drive حتى يُنزَّل على الآيباد، ثم اختره هنا مرة أخرى."]);
     };
     rd.readAsArrayBuffer(f);
     this.value = "";
@@ -479,6 +569,8 @@
   }
   $("urlBtn").addEventListener("click", openFromUrl);
   $("urlBtn2").addEventListener("click", openFromUrl);
+  $("sampleBtn").addEventListener("click", openSample);
+  $("sampleBtn2").addEventListener("click", openSample);
 
   // ---------- remember the last book (IndexedDB, ArrayBuffer only — Safari 9 can't store Blobs) ----------
   function idb(cb){
@@ -797,6 +889,7 @@
   });
 
   // ---------- start ----------
+  $("buildVal").textContent = BUILD;
   applyNight(); showSpeed(); showZoom();
   loadLastBook(function(rec){
     if(rec && rec.data && rec.data.byteLength){
