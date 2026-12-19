@@ -1060,6 +1060,7 @@
       <div class="resume-page" id="nightExportProgress" hidden></div>
       <div class="btnrow">
         <button class="btn" id="nightExportCancelBtn" type="button">إلغاء</button>
+        <button class="btn" id="nightExportShareBtn" type="button" hidden>مشاركة</button>
         <button class="btn accent" id="nightExportGoBtn" type="button">تصدير</button>
       </div>
     </div>
@@ -1248,7 +1249,7 @@
   // Keep this in sync with version.txt — every deploy should bump both to
   // the same value so the update-checker below only fires for people who
   // are genuinely behind, never for a freshly-loaded copy of the latest.
-  const BUILD_VERSION = "2026-12-19.2";
+  const BUILD_VERSION = "2026-12-19.3";
 
   pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
 
@@ -3866,6 +3867,7 @@
   const nightExportProgress = $("nightExportProgress");
   const nightExportGoBtn = $("nightExportGoBtn");
   const nightExportCancelBtn = $("nightExportCancelBtn");
+  const nightExportShareBtn = $("nightExportShareBtn");
   let nightExportRun = null;      // {cancelled} while exporting
   let nightExportFile = null;     // finished File, waiting for "Save"
 
@@ -3880,6 +3882,7 @@
       (crop ? " وستُقتطع الحواف كما في «حجم الصفحة» (" + zoomPercent + "%)." : "");
     nightExportProgress.hidden = true;
     nightExportAsImages = false;
+    nightExportShareBtn.hidden = true;
     nightExportGoBtn.textContent = "تصدير";
     nightExportGoBtn.disabled = false;
     nightExportCancelBtn.textContent = "إلغاء";
@@ -3916,10 +3919,11 @@
       const name = (currentBookName || "كتاب") + " - ليلي.pdf";
       nightExportFile = new File([blob], name, { type: "application/pdf" });
       nightExportProgress.textContent = formatBytes(blob.size);
-      nightExportHint.textContent = "جاهز (الأصل " + formatBytes(original.length) + "). احفظه، ثم انقله إلى الجهاز القديم وافتحه في iBooks أو iCloud Drive.";
-      nightExportGoBtn.textContent = "حفظ الملف";
+      nightExportHint.textContent = "جاهز (الأصل " + formatBytes(original.length) + "). «حفظ» يضعه في مجلد التنزيلات على هذا الجهاز، و«مشاركة» لإرساله بـ AirDrop مباشرة إلى الجهاز القديم.";
+      nightExportGoBtn.textContent = "حفظ";
       nightExportGoBtn.disabled = false;
       nightExportCancelBtn.textContent = "إغلاق";
+      nightExportShareBtn.hidden = !canShareFile(nightExportFile);
     }catch(e){
       console.error("night export failed", e);
       if(run.cancelled) return;
@@ -3995,24 +3999,25 @@
     return new Blob([out], { type: "application/pdf" });
   }
 
-  // Share sheet where files can be shared (iPhone/iPad: "Save to Files"),
-  // a plain download elsewhere. Called from a tap, as sharing requires.
-  async function saveNightExport(file){
-    try{
-      if(navigator.canShare && navigator.canShare({ files: [file] })){
-        await navigator.share({ files: [file] });
-        return;
-      }
-    }catch(e){
-      if(e && e.name === "AbortError") return;
-      console.warn("share failed, downloading instead", e);
-    }
+  // "Save" downloads the file onto this device (the Mac's Downloads, or
+  // Files › Downloads on an iPhone); "Share" opens the share sheet, for
+  // AirDrop or saving elsewhere. Both run from a tap, as sharing requires.
+  function canShareFile(file){
+    try{ return !!(navigator.canShare && navigator.canShare({ files: [file] })); }catch(e){ return false; }
+  }
+  function saveNightExport(file){
     const url = URL.createObjectURL(file);
     const a = document.createElement("a");
     a.href = url; a.download = file.name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(()=> URL.revokeObjectURL(url), 60000);
+    showToast("حُفظ «" + file.name + "» في التنزيلات", 3500);
   }
+  nightExportShareBtn.addEventListener("click", async ()=>{
+    if(!nightExportFile) return;
+    try{ await navigator.share({ files: [nightExportFile] }); }
+    catch(e){ if(!(e && e.name === "AbortError")) showToast("تعذّرت المشاركة — استخدم «حفظ»"); }
+  });
 
   // Paints the night palette over a rendered page in place: invert, tint
   // the (now white) ink to warm cream, lift the (now black) paper to the
